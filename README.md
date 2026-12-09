@@ -1,2 +1,56 @@
-# zeview
-Reusable Claude Code workflows: verify, review, investigate
+# Zeview
+
+Ship changes with proof. Zeview is a Claude Code plugin that makes every change prove itself in the running app before a human looks at it, then has an agent that didn't write the change re-check it and put the evidence on the PR. You review evidence instead of diffs, and merge with trust.
+
+It works the same in any repo, at home or at work: a guided setup tailors it to each project, and the plugin itself holds nothing project-specific.
+
+## Install
+
+```
+/plugin install zeview --marketplace endiluong/zeview
+```
+
+Or in two steps: `/plugin marketplace add endiluong/zeview`, then `/plugin install zeview@zeview`.
+
+To pin a release on a machine (so an update tried at home can't break a work project mid-sprint), add the marketplace at a tag: `/plugin marketplace add endiluong/zeview#v0.1.0`.
+
+Zeview's scripts need `bash`, `git` and `python3`, and `gh` for PR work. On Windows, run Claude Code inside WSL.
+
+## Use
+
+| Command | What it does |
+| --- | --- |
+| `/zeview:setup` | Once per project. Reads the repo, asks only what the code can't show, has two or more separate agents propose a workflow for you to pick from, sets up the local environment and generates the verify file. Re-run a single phase with `/zeview:setup <phase>`. |
+| `/zeview:verify` | After a change. Runs the fast checks, the e2e scripts linked to the features the change touches, and drives those features in the real app. Fixes and retries up to 3 times, then stops and hands you what it tried. `--no-fix` only checks. |
+| `/zeview:review <PR>` | After opening a PR. A fresh agent that sees only the diff, the issue and the evidence re-runs verify in a clean worktree and reviews the change. The evidence pack from its run goes into the PR body. |
+| `/zeview:evidence` | Rebuilds or re-posts an evidence pack. Normally run by review. |
+| `/zeview:create-verify` | Generates the verify file and feature map. Normally run by setup. |
+| `/zeview:maintain-verify` | Periodic audit that keeps the feature map true as the app changes. |
+
+The daily loop: make a change → `/zeview:verify` → open the PR → `/zeview:review <PR>` → read the evidence pack → merge.
+
+## What Zeview stores, and where
+
+Setup asks, per project, where the profile and verify file live: **committed** (`.zeview/` in git, for the team), **local** (`.zeview/` hidden through `.git/info/exclude`), or **home** (`~/.zeview/projects/`, nothing in the repo). Run records, screenshots, flaky-check state and token counts always stay in `~/.zeview/`, never in the repo. Details: [references/storage.md](references/storage.md).
+
+## Rules it always follows
+
+Prod is read-only. You merge, Zeview never does. Nothing is committed to a repo you didn't choose. Deploys, deletes and installs wait for your yes. Prod data never lands in a PR, commit or screenshot. Checks are never weakened to get green. The full list: [references/safety.md](references/safety.md).
+
+## Flaky checks
+
+A failing check gets one retry. A check that fails then passes on two different runs is quarantined: it keeps running but no longer blocks, and the evidence pack lists it. It's restored after 10 clean runs in a row.
+
+## Roadmap
+
+- **v1 (this release):** setup phases 1 to 3 plus the local environment, verify with a feature map, fresh-agent review, PR evidence pack with tokens and time.
+- **v2:** setup phases 4 (deploy targets) and 5, the learn step, regression attribution, `/zeview:stats`, blast radius from the dependency graph, feature-to-test map and co-change history.
+- **v3:** setup phase 6, CI integration, post-release fuzzing, earned autonomy.
+
+## Credits
+
+Zeview stands on [pstack](https://github.com/cursor/plugins/tree/main/pstack) by Lauren Tan ([@poteto](https://github.com/poteto)), and its [Claude Code port](https://github.com/ahmedbenaw/pstack). The verify file format and the `create-verify` and `maintain-verify` skills adapt pstack's `create-verification-skill` and `maintain-verification-skill`; the fresh-agent review adapts `interrogate`; the evidence pack and decision log adapt `show-me-your-work`. pstack is MIT licensed, Copyright (c) 2026 Lauren Tan; its license is in [LICENSES/pstack-MIT.txt](LICENSES/pstack-MIT.txt) and each adapted file says what it came from.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -1,0 +1,16 @@
+{
+  "name": "zeview",
+  "description": "Zeview: verify, review and evidence workflows for Claude Code.",
+  "owner": {
+    "name": "endiluong",
+    "url": "https://github.com/endiluong"
+  },
+  "plugins": [
+    {
+      "name": "zeview",
+      "source": "./",
+      "description": "Ship changes with proof: guided setup, a real-app verify loop, fresh-agent review and a PR evidence pack.",
+      "category": "development"
+    }
+  ]
+}
