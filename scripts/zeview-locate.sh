@@ -7,9 +7,13 @@
 #                                    committed | local | home
 #
 # Output keys: repo_root, main_root, slug, storage, zeview_dir, profile,
-# verify, state_dir, runs_dir. storage is "none" when setup has not run.
+# verify, state_dir, runs_dir, work_dir. storage is "none" when setup has
+# not run.
 #
 # ZEVIEW_HOME overrides the home folder (default ~/.zeview).
+# ZEVIEW_WORK overrides where review worktrees go (default
+# ${TMPDIR:-/tmp}/zeview-work). That path must have no segment starting
+# with a dot: servers such as Express sendFile refuse to serve from one.
 set -euo pipefail
 
 zeview_home="${ZEVIEW_HOME:-$HOME/.zeview}"
@@ -42,6 +46,13 @@ slug="$(printf '%s' "$slug" | tr -c 'A-Za-z0-9._-' '_')"
 home_dir="$zeview_home/projects/$slug"
 state_dir="$zeview_home/state/$slug"
 runs_dir="$zeview_home/runs/$slug"
+work_dir="${ZEVIEW_WORK:-${TMPDIR:-/tmp}/zeview-work}/$slug"
+case "/$work_dir/" in
+	*/.*)
+		printf 'zeview-locate: work_dir %s has a dot segment; apps that ignore dotfiles will 404 there. Set ZEVIEW_WORK to a path without one.\n' "$work_dir" >&2
+		exit 3
+		;;
+esac
 
 is_excluded() {
 	# true when .zeview/ is hidden through .git/info/exclude (or any ignore rule)
@@ -78,6 +89,7 @@ print() {
 	fi
 	printf 'state_dir=%s\n' "$state_dir"
 	printf 'runs_dir=%s\n' "$runs_dir"
+	printf 'work_dir=%s\n' "$work_dir"
 }
 
 case "${1:-}" in
@@ -106,7 +118,7 @@ case "${1:-}" in
 				exit 1
 				;;
 		esac
-		mkdir -p "$zeview_dir/features" "$state_dir" "$runs_dir"
+		mkdir -p "$zeview_dir/features" "$state_dir" "$runs_dir" "$work_dir"
 		storage="$want"
 		print
 		;;

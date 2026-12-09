@@ -11,6 +11,8 @@ Tailor Zeview to the repo you are in. Research first, ask second: everything the
 
 Before anything else, read `${CLAUDE_PLUGIN_ROOT}/references/safety.md` and `${CLAUDE_PLUGIN_ROOT}/references/storage.md`. The safety rules bind every phase.
 
+Check where you run: `uname -s`. If it prints `MINGW*`, `MSYS*` or `CYGWIN*`, or your shell is PowerShell, and the repo lives in WSL, stop and follow `references/local-env.md` section 1: Claude Code has to run inside WSL for Zeview to work there.
+
 ## Where you are
 
 Run `"${CLAUDE_PLUGIN_ROOT}/scripts/zeview-locate.sh"`.
@@ -36,7 +38,11 @@ Always ask, unless already answered:
 2. **Review timing.** When verify and fresh review run, and in what order with other tools already in the loop (CI, CodeRabbit, human reviewers).
 3. **Environments.** Prod and nonprod differences, how each deploys, and whether verify may deploy to nonprod (`allowed`, `ask` or `never`).
 4. **Data access.** DB access (for example Teleport) and where logs and metrics live (for example Datadog, BigQuery). Confirm prod access is read-only; if the user's only prod credentials can write, record that as a gap and never use them.
-5. **Evidence media.** Where screenshots and videos go: kept local and listed in the PR, or uploaded by a command the user gives (a private bucket, for example). GitHub's API can't attach images to a PR.
+5. **Evidence media.** Where screenshots and videos go, since GitHub's API can't attach images to a PR:
+   - `branch` (recommended for private repos): Zeview pushes them to an orphan `zeview-evidence` branch in the same repo and the pack embeds them, visible only to people who can see the repo.
+   - `command`: an upload command the user gives (a private bucket, for example) that takes `{file}` and prints a URL.
+   - `local`: files stay on this machine and the pack lists their paths.
+   On a public repo, `branch` makes screenshots public. Offer it only if the user confirms the app's screens and test data are fine to publish, and record that as `Public media OK: yes` in the profile.
 
 If the repo already has CI and deploy infra, also ask whether to run the deeper phases (4 deploy targets, 5, 6) now or later. In this release they are not built yet: record the answer as `later` with the version that brings them (v2 for 4 and 5, v3 for 6).
 
@@ -56,9 +62,10 @@ At least two separate agents each design a workflow from the confirmed profile. 
 Verify can't start the app without this, so v1 includes it. Follow `references/local-env.md`. In short:
 
 1. Detect where this machine runs (Windows with WSL, macOS, Linux) and whether the repo targets Windows with WSL.
-2. Make the app start locally with the repo's own documented command and test data (mock data or seed scripts). If it doesn't start, fix the setup gap or report it precisely; don't generate a verify file against a broken base.
-3. Install browser dependencies only where needed, and only after the user says yes (it touches the system outside the repo).
-4. Generate the verify file and feature map with the `create-verify` skill (`/zeview:create-verify`), which also proves it once end to end.
+2. Check whether the main checkout is also the user's live server. If it is, ask for a separate working copy for changes and record it.
+3. Make the app start locally with the repo's own documented command and test data (mock data or seed scripts), through Zeview's per-run launcher. If it doesn't start, fix the setup gap or report it precisely; don't generate a verify file against a broken base.
+4. Install browser dependencies only where needed, and only after the user says yes (it touches the system outside the repo; the `sudo` step is the user's to type). Then run the frame check and record the Chromium args that pass it.
+5. Generate the verify file and feature map with the `create-verify` skill (`/zeview:create-verify`), which also proves it once end to end.
 
 Deploy targets (staging, UAT, prod, home servers over Tailscale) are the rest of phase 4 and arrive in v2. Record them in the profile's Environments table now if the user told you about them in phase 2.
 

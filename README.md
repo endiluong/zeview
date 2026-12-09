@@ -14,7 +14,7 @@ Or in two steps: `/plugin marketplace add endiluong/zeview`, then `/plugin insta
 
 To pin a release on a machine (so an update tried at home can't break a work project mid-sprint), add the marketplace at a tag: `/plugin marketplace add endiluong/zeview#v0.1.0`.
 
-Zeview's scripts need `bash`, `git` and `python3`, and `gh` for PR work. On Windows, run Claude Code inside WSL.
+Zeview's scripts need `bash`, `git` and `python3`, and `gh` for PR work. On Windows, Claude Code must run inside WSL (install the plugin there too): from Windows it can't reach the WSL side's transcripts, agents or session id.
 
 ## Use
 
@@ -31,7 +31,9 @@ The daily loop: make a change → `/zeview:verify` → open the PR → `/zeview:
 
 ## What Zeview stores, and where
 
-Setup asks, per project, where the profile and verify file live: **committed** (`.zeview/` in git, for the team), **local** (`.zeview/` hidden through `.git/info/exclude`), or **home** (`~/.zeview/projects/`, nothing in the repo). Run records, screenshots, flaky-check state and token counts always stay in `~/.zeview/`, never in the repo. Details: [references/storage.md](references/storage.md).
+Setup asks, per project, where the profile and verify file live: **committed** (`.zeview/` in git, for the team), **local** (`.zeview/` hidden through `.git/info/exclude`), or **home** (`~/.zeview/projects/`, nothing in the repo). Run records, screenshots, flaky-check state and token counts always stay in `~/.zeview/`, never in the repo. Review worktrees and per-run app data go in `${TMPDIR:-/tmp}/zeview-work/` (`ZEVIEW_WORK` moves it), because many servers refuse to serve files from a path with a dot folder in it.
+
+Screenshots reach the PR one of three ways, chosen in setup: pushed to an orphan `zeview-evidence` branch in the same repo (only people who can see the repo can see them; refused on public repos unless you say the screens are fine to publish), an upload command of your own, or kept local. Details: [references/storage.md](references/storage.md).
 
 ## Rules it always follows
 

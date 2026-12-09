@@ -10,6 +10,7 @@ Run `"${CLAUDE_PLUGIN_ROOT}/scripts/zeview-locate.sh"` from inside the repo. It 
 | `verify` | The project verify file (`templates/verify.md` shape) |
 | `state_dir` | Machine-local state, such as flaky-check counts. Always under `~/.zeview/state/` |
 | `runs_dir` | Run records, screenshots and decision logs. Always under `~/.zeview/runs/` |
+| `work_dir` | Review worktrees and per-run app data. Defaults to `${TMPDIR:-/tmp}/zeview-work/<slug>`; set `ZEVIEW_WORK` to move it. Never under a dot folder, because many servers refuse to serve files from a path with a dot segment |
 | `main_root` | The main checkout. Differs from `repo_root` inside a linked worktree |
 
 The three storage choices, picked per project during `/zeview:setup`:
@@ -24,7 +25,7 @@ Run records, screenshots, state and stats never go in the repo, whatever the sto
 
 `profile.md` starts with YAML front matter holding `schema: 1`. Every skill checks it before reading further:
 
-- Same number: go on.
+- Same number: go on. A field the profile doesn't have yet takes its default (newer releases add optional fields without bumping the schema).
 - Lower number: tell the user which setup phase to re-run to upgrade the profile, and stop.
 - Higher number: the profile was written by a newer Zeview. Tell the user to update the plugin on this machine (or that another machine pinned a newer release), and stop.
 

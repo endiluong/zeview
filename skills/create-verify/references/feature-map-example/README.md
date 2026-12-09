@@ -38,7 +38,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 1. `Sub-features` lists short IDs with one line for each behavior.
 2. `How to get to it (user POV)` lists every user entry point.
-3. `Driving it with <harness>` starts with `Preconditions:` and uses labeled bullets that pair each user action with an exact command and observable result.
+3. `Driving it with <harness>` starts with `Preconditions:` and uses labeled bullets that pair each user action with an exact command and observable result. Features with interactive controls add `**Unhappy.**` bullets for keyboard and focus, a retry that fails again, empty and long input, and phone width.
 4. `Gotchas` lists traps that can waste or invalidate a verification run.
 5. `Checks` links the existing e2e or integration scripts that cover the feature, each with the command that runs only that script.
 

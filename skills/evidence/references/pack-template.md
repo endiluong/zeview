@@ -37,10 +37,10 @@ Checks: <lint pass · typecheck pass · unit pass · e2e:notes.spec.ts flaky (pa
 
 <details><summary>Cost</summary>
 
-| stage | tokens | minutes |
-| --- | --- | --- |
-| writer verify | <n or not measured> | <n> |
-| fresh review | <n or not measured> | <n> |
+| stage | new tokens | cache reads | minutes (clock) |
+| --- | --- | --- | --- |
+| writer verify | <n or not measured> | <n> | <n> |
+| fresh review | <n or not measured> | <n> | <n> |
 
 </details>
 

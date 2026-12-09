@@ -1,6 +1,6 @@
 ---
 schema: 1
-zeview_version: 0.1.0
+zeview_version: 0.1.1
 storage: committed | local | home
 updated: YYYY-MM-DD
 ---
@@ -21,8 +21,11 @@ What Zeview needs to know about this project. `/zeview:setup` writes it; every o
 
 - Runs on: <Windows with WSL | macOS | Linux>
 - Targets Windows with WSL: <yes | no>
+- Working copy for changes: <the main checkout | ../repo-zeview (the main checkout also serves the user's live app)>
 - Browser for verify: <headless Chromium via Playwright | none (no UI)>
 - Browser deps installed: <yes, on YYYY-MM-DD | no | not needed>
+- Browser launch args: <none | --disable-gpu --disable-software-rasterizer> (frames=3/3 on YYYY-MM-DD)
+- Base port for verify instances: <3300>
 - Real-user e2e: <Claude in Chrome extension | not used>
 - Test data: <mock data / seed command / fixtures path>
 - Start, stop and health checks: see `verify.md`
@@ -76,9 +79,10 @@ Chosen in setup phase 3. Says when verify runs, when review runs and in what ord
 
 ## Evidence
 
-- Media: <local | command>
+- Media: <branch | command | local>
 - Upload command (media `command` only): <command that takes {file} and prints a URL>
 - Repo visibility: <public | private>. On public repos the pack never embeds prod data or private URLs.
+- Public media OK: <no | yes, confirmed YYYY-MM-DD> (needed for media `branch` on a public repo)
 
 ## Merge policy
 

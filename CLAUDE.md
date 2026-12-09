@@ -18,7 +18,7 @@ This repo is the Zeview Claude Code plugin and its one-plugin marketplace. The d
 - Build only what the design doc's roadmap puts in the current version. Later-version features get a one-line mention where the user would look for them, not a stub.
 - Content adapted from pstack keeps an attribution comment naming the source skill and "Copyright (c) 2026 Lauren Tan, MIT License, see LICENSES/pstack-MIT.txt". Don't remove them.
 - The safety rules in `references/safety.md` are not configurable. A change that weakens one needs the owner's explicit decision.
-- Changing the profile format means bumping `schema` in `templates/profile.md` and the check in `references/storage.md`.
+- A breaking change to the profile format (a renamed or removed field, a changed meaning) means bumping `schema` in `templates/profile.md` and the check in `references/storage.md`. A new optional field doesn't: skills treat a missing field as its default.
 - Skill text is read by agents mid-task: write exact commands and paths, plain words, no filler.
 
 ## Before opening a PR

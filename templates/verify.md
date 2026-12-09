@@ -10,11 +10,18 @@ How an agent that has never seen <app> starts it, checks it is healthy, drives i
 ## Launch
 
 - Install: `<npm ci>` (run once per checkout or worktree)
-- Start: `<exact command>` (from the repo root)
-- Ready when: `<log line | curl -fsS http://127.0.0.1:PORT/health returns 200>`
-- Port: `<PORT>`; override with `<ENV_VAR>` for a second instance
-- Health URL: `<http://127.0.0.1:PORT/health>`
-- Stop: `kill <PID captured at start>` or `<docker compose -p zeview-$RUN_ID down>`
+- Start, from the checkout under test (never a fixed path such as `~/<repo>`):
+
+  ```bash
+  python3 "$ZEVIEW_PLUGIN/scripts/zeview-app.py" start --run-dir "$RUN_DIR" \
+    --base-port <3300> --data-dir "$WORK_DIR/$RUN_ID/data" \
+    --health "http://127.0.0.1:{port}/<health path>" -- <start command using $PORT and $ZEVIEW_DATA_DIR>
+  ```
+
+  It prints `port=`; use that port everywhere below. `$ZEVIEW_PLUGIN` is the plugin root, `$WORK_DIR` is `work_dir` from `zeview-locate.sh`.
+- Ready when: the start command returns (it waits for the health URL)
+- Health URL: `<http://127.0.0.1:{port}/health>`
+- Stop: `python3 "$ZEVIEW_PLUGIN/scripts/zeview-app.py" stop --run-dir "$RUN_DIR"` (stops only this run's process group)
 
 ## Doctor
 
@@ -34,6 +41,7 @@ One read-only check that answers "is this instance worth driving?". Run it befor
 ## Drive
 
 - Harness: <Playwright via `node scripts/...` | curl | tmux PTY | ...>
+- Browser launch: `chromium.launch({ headless: true, args: [<profile's Browser launch args>] })`
 - Handles: <ARIA roles and names, data-testid, routes, CLI prompts>
 - Recipe: <exact commands from this repo, not examples>
 
@@ -45,8 +53,8 @@ One read-only check that answers "is this instance worth driving?". Run it befor
 
 ## Isolation
 
-- <Can two instances run side by side? How: separate port, data dir, compose project name.>
-- <If not, say so: refuse to drive an instance this run did not start.>
+- Each run gets its own port and data folder from `zeview-app.py`, so the writer's and the reviewer's instances run side by side.
+- Never drive, stop or reseed an instance this run didn't start, including the user's own dev server on <port>.
 
 ## Cleanup
 
@@ -54,7 +62,7 @@ One read-only check that answers "is this instance worth driving?". Run it befor
 
 ## Feature map
 
-One file per user-facing feature in `features/`. Each file has the four pstack sections (`Sub-features`, `How to get to it (user POV)`, `Driving it with <harness>`, `Gotchas`) plus `Checks`, which links the repo's existing e2e or integration scripts that cover the feature.
+One file per user-facing feature in `features/`. Each file has the four pstack sections (`Sub-features`, `How to get to it (user POV)`, `Driving it with <harness>`, `Gotchas`) plus `Checks`, which links the repo's existing e2e or integration scripts that cover the feature. Drives of interactive features include `**Unhappy.**` steps: keyboard and focus, a retry that fails again, empty and long input, phone width.
 
 | feature | file | linked checks |
 | --- | --- | --- |

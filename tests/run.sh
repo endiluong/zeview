@@ -122,12 +122,16 @@ EOF
 u() { python3 "$scripts/zeview-usage.py" "$@"; }
 j() { python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
 out="$(u --session "$sess")"
-check "usage: total dedupes streamed messages" "$(printf '%s' "$out" | j 'd["tokens"]["total"]')" "$((100 + 50 + 1000 + 10 + 20 + 200 + 7 + 3))"
+check "usage: new tokens dedupe streamed messages" "$(printf '%s' "$out" | j 'd["new_tokens"]')" "$((100 + 50 + 10 + 20 + 200 + 7 + 3))"
+check "usage: cache reads apart" "$(printf '%s' "$out" | j 'd["cache_read"]')" "1000"
 check "usage: output tokens" "$(printf '%s' "$out" | j 'd["tokens"]["output"]')" "73"
-check "usage: minutes" "$(printf '%s' "$out" | j 'd["minutes"]')" "10.0"
 check "usage: subagent files" "$(printf '%s' "$out" | j 'd["subagent_transcripts"]')" "1"
 out="$(u --session "$sess" --since 2026-12-09T10:04:00Z)"
-check "usage: since filters" "$(printf '%s' "$out" | j 'd["tokens"]["total"]')" "$((10 + 20 + 200 + 7 + 3))"
+check "usage: since filters" "$(printf '%s' "$out" | j 'd["new_tokens"]')" "$((10 + 20 + 200 + 7 + 3))"
+out="$(u --session "$sess" --since 2026-12-09T10:04:00Z --until 2026-12-09T10:06:00Z)"
+check "usage: until filters" "$(printf '%s' "$out" | j 'd["new_tokens"]')" "10"
+out="$(CLAUDE_CONFIG_DIR=/nonexistent u --session "$sess" --config-dir "$CLAUDE_CONFIG_DIR")"
+check "usage: explicit config dir" "$(printf '%s' "$out" | j 'd["cache_read"]')" "1000"
 out="$(u --session missing)"
 check "usage: missing transcript" "$(printf '%s' "$out" | j 'd["available"]')" "False"
 
@@ -137,6 +141,68 @@ log="$tmp/logs/d.tsv"
 "$scripts/zeview-log.sh" "$log" verify "drove create-note" "touched by diff" "run/x.png" "=pass"
 check "log: header" "$(head -1 "$log")" "$(printf 'ts\tphase\tdecision\twhy\tevidence\tresult')"
 check "log: formula cell quoted" "$(tail -1 "$log" | cut -f6)" "'=pass"
+
+# --- zeview-upload.sh -------------------------------------------------------
+
+git init -q --bare "$tmp/remote.git"
+new_repo "$tmp/up"
+cd "$tmp/up"
+git remote set-url origin "$tmp/remote.git"
+echo "work in progress" >wip.txt
+printf 'png1' >"$tmp/shot.png"
+printf 'png2' >"$tmp/other.png"
+before="$(git status --porcelain; git rev-parse HEAD)"
+out="$("$scripts/zeview-upload.sh" --dest pr-7/review-1 --repo acme/up --allow-public "$tmp/shot.png")"
+sha1="$(git --git-dir="$tmp/remote.git" rev-parse zeview-evidence)"
+check "upload: url pinned to commit" "$(printf '%s' "$out" | cut -f2)" "https://github.com/acme/up/raw/$sha1/pr-7/review-1/shot.png"
+check "upload: file content on branch" "$(git --git-dir="$tmp/remote.git" show zeview-evidence:pr-7/review-1/shot.png)" "png1"
+check "upload: working tree untouched" "$(git status --porcelain; git rev-parse HEAD)" "$before"
+"$scripts/zeview-upload.sh" --dest pr-7/review-2 --repo acme/up --allow-public "$tmp/other.png" >/dev/null
+check "upload: second upload keeps first" "$(git --git-dir="$tmp/remote.git" show zeview-evidence:pr-7/review-1/shot.png)" "png1"
+check "upload: branch is orphan" "$(git --git-dir="$tmp/remote.git" rev-list --count zeview-evidence)" "2"
+set +e
+"$scripts/zeview-upload.sh" --dest ../x --repo acme/up --allow-public "$tmp/shot.png" 2>/dev/null
+check "upload: rejects .. in dest" "$?" "1"
+set -e
+rm wip.txt
+
+# --- zeview-app.py ----------------------------------------------------------
+
+app="$tmp/appsrv"
+mkdir -p "$app"
+cat >"$app/serve.py" <<'PY'
+import http.server, os, socketserver
+class H(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers()
+        self.wfile.write(os.environ["ZEVIEW_DATA_DIR"].encode())
+    def log_message(self, *a): pass
+socketserver.TCPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()
+PY
+a1="$(python3 "$scripts/zeview-app.py" start --run-dir "$tmp/r1" --base-port 38100 --health "http://127.0.0.1:{port}/" -- python3 "$app/serve.py")"
+a2="$(python3 "$scripts/zeview-app.py" start --run-dir "$tmp/r2" --base-port 38100 --data-dir "$tmp/work/r2" -- python3 "$app/serve.py")"
+p1="$(val "$a1" port)"; p2="$(val "$a2" port)"
+check "app: port at or above base" "$([ "$p1" -ge 38100 ] && echo yes)" "yes"
+check "app: two runs get different ports" "$([ "$p1" != "$p2" ] && echo yes)" "yes"
+check "app: first instance answers" "$(python3 -c "import urllib.request,sys; print(urllib.request.urlopen(sys.argv[1]).status)" "http://127.0.0.1:$p1/")" "200"
+check "app: own data dir" "$(python3 -c "import urllib.request,sys; print(urllib.request.urlopen(sys.argv[1]).read().decode())" "http://127.0.0.1:$p2/")" "$tmp/work/r2"
+set +e
+python3 "$scripts/zeview-app.py" start --run-dir "$tmp/r1" -- python3 "$app/serve.py" 2>/dev/null
+check "app: refuses a second start in one run" "$?" "1"
+set -e
+python3 "$scripts/zeview-app.py" stop --run-dir "$tmp/r1" >/dev/null
+check "app: stop" "$(val "$(python3 "$scripts/zeview-app.py" status --run-dir "$tmp/r1")" running)" "no"
+check "app: other run still up" "$(val "$(python3 "$scripts/zeview-app.py" status --run-dir "$tmp/r2")" running)" "yes"
+python3 "$scripts/zeview-app.py" stop --run-dir "$tmp/r2" >/dev/null
+
+# --- locate: work_dir -------------------------------------------------------
+
+cd "$tmp/app"
+check "locate: work_dir has no dot segment" "$(val "$("$scripts/zeview-locate.sh")" work_dir | grep -c '/\.')" "0"
+set +e
+ZEVIEW_WORK="$tmp/.hidden" "$scripts/zeview-locate.sh" >/dev/null 2>&1
+check "locate: refuses dot work_dir" "$?" "3"
+set -e
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

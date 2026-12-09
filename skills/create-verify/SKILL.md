@@ -24,7 +24,27 @@ Answer these from the codebase and the profile; only ask the user what you canno
 - **Run:** how does the app start locally? Prefer the repo's own documented dev command. Note ports, env vars, seed data, auth.
 - **Drive:** how can an agent interact with it programmatically? Existing harnesses first: Playwright/Cypress specs, expect scripts, curl-able endpoints, a debug port. Only then pick a generic recipe: Playwright for web and Electron, a tmux/PTY harness for CLI/TUI, plain HTTP for services.
 - **Observe:** what evidence can be captured? Screenshots, terminal transcripts, response bodies, logs, exit codes, DB state.
-- **Isolate:** can two instances run side by side (ports, data dirs, compose project names)? The fresh reviewer runs its own instance from a separate worktree, so say exactly how. If they can't, say so: refusing to double-drive a shared instance beats corrupting the user's session.
+- **Isolate:** can two instances run side by side (ports, data dirs, compose project names)? The fresh reviewer runs its own instance from a separate worktree while the writer's may still be up, so they must. See "Refuse shared test servers" below.
+
+### Refuse shared test servers
+
+Read every launcher and test-server script the repo has before you reuse one. Don't reuse a launcher that does any of these:
+
+- kills whatever holds a fixed port (`fuser -k 3200/tcp`, `kill $(lsof -t -i:3200)`, `npx kill-port`, `pkill node`);
+- starts on a fixed port it doesn't let you override;
+- wipes or seeds a fixed data folder, database or schema that another instance could be using (`rm -rf /tmp/app-data`, `DROP DATABASE app_test`);
+- runs a fixed path such as `~/<repo>` instead of the current checkout, so it tests main instead of the change.
+
+Two of those runs side by side kill each other or wipe each other's data, and the reviewer can destroy the writer's state. Instead, launch through Zeview's per-run launcher, which picks a free port and a fresh data folder per run and stops only its own process group:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/zeview-app.py" start --run-dir "$RUN_DIR" \
+  --base-port <profile base port> --data-dir "<work_dir>/$RUN_ID/data" \
+  --health "http://127.0.0.1:{port}/<health path>" -- <start command using $PORT and $ZEVIEW_DATA_DIR>
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/zeview-app.py" stop --run-dir "$RUN_DIR"
+```
+
+If the app reads its port or data folder from a different variable or flag, put the mapping in the command (`env APP_PORT={port} DATA_DIR={data_dir} npm start`). If a small wrapper is needed (build once, then serve), write it as an executable helper in the Zeview folder (`helpers/`). When the repo's e2e scripts are hard-wired to a fixed path or port, don't edit them (that's product code); link them under `Checks` with a note that they test the main checkout, not the change, and drive the feature live instead.
 
 If the checkout doesn't build or start as-is, fix that first (or report it precisely) before generating; a file written against a broken base teaches wrong steps. When an irrelevant missing asset blocks startup, the verify file may create it, clearly marked as verification scaffolding, and remove it in cleanup.
 
@@ -48,8 +68,9 @@ Create `features/` with one file per user-facing feature (start with the top 3 t
 1. `Sub-features`: short IDs, one line each.
 2. `How to get to it (user POV)`: every user entry point.
 3. `Driving it with <harness>`: starts with `Preconditions:`, then labelled bullets pairing each user action with an exact command and the observable result.
+   For any feature with interactive controls, the drive also covers its unhappy paths, as bullets starting `**Unhappy.**`: keyboard only (Tab order, visible focus, Enter and Escape), the error path and a retry that fails again, empty and very long input, and a narrow phone-sized viewport (390x844). Writers tend to check text and colour on the happy path only; these are what the fresh reviewer found on the pilot.
 4. `Gotchas`: traps that waste or invalidate a run.
-5. `Checks`: the repo's existing e2e or integration scripts that cover this feature, each with the exact command to run only that script (`npx playwright test e2e/notes.spec.ts`). Write `none yet` when there are none.
+5. `Checks`: the repo's existing e2e or integration scripts that cover this feature, each with the exact command to run only that script (`npx playwright test e2e/notes.spec.ts`) against this run's instance. Note any that only run on another platform (for example only from Windows) or need a preload (for example a different default browser, or the profile's Chromium launch args). Write `none yet` when there are none.
 
 Find linked checks by reading the repo's e2e and integration scripts (the profile lists them) and matching them to features by route, page object, command name or test title. A repo with none gets the starter map from the interview, every `Checks` section reading `none yet`.
 

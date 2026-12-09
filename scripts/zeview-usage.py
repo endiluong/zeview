@@ -2,12 +2,20 @@
 """Sum the tokens and wall time a Claude Code session has used.
 
 Usage:
-  zeview-usage.py --session SESSION_ID [--since ISO8601]
+  zeview-usage.py --session SESSION_ID [--since ISO8601] [--until ISO8601]
+                  [--config-dir DIR]
+
+Reports tokens in two parts, because cache reads dwarf everything else in a
+long session and say little about the work's cost:
+  new_tokens   input + cache writes + output
+  cache_read   tokens re-read from the prompt cache
+Wall time is not reported here: transcript timestamps miss time spent in
+tools, so callers take minutes from their own start and end times.
 
 Reads only this session's own transcript files:
   <config>/projects/*/<SESSION_ID>.jsonl
   <config>/projects/*/<SESSION_ID>/subagents/*.jsonl
-where <config> is $CLAUDE_CONFIG_DIR or ~/.claude. It never globs other
+where <config> is --config-dir, $CLAUDE_CONFIG_DIR or ~/.claude. It never globs other
 sessions. Prints one JSON object. If the transcript can't be found, prints
 {"available": false, ...} so the evidence pack can say "not measured" rather
 than guess.
@@ -36,7 +44,7 @@ def files_for(config, session):
     return main, subs
 
 
-def scan(path, since, seen, totals, times):
+def scan(path, since, until, seen, totals):
     with open(path, encoding="utf-8", errors="replace") as fh:
         for raw in fh:
             try:
@@ -44,10 +52,8 @@ def scan(path, since, seen, totals, times):
             except json.JSONDecodeError:
                 continue
             ts = parse_ts(entry.get("timestamp"))
-            if since and ts and ts < since:
+            if ts and ((since and ts < since) or (until and ts > until)):
                 continue
-            if ts:
-                times.append(ts)
             msg = entry.get("message")
             if not isinstance(msg, dict):
                 continue
@@ -77,14 +83,21 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--session", required=True)
     p.add_argument("--since", help="only count entries at or after this ISO8601 time")
+    p.add_argument("--until", help="only count entries at or before this ISO8601 time")
+    p.add_argument("--config-dir", help="Claude Code config folder (default $CLAUDE_CONFIG_DIR or ~/.claude)")
     a = p.parse_args()
 
-    config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
-    since = parse_ts(a.since)
-    if a.since and since is None:
-        raise SystemExit(f"--since is not ISO8601: {a.since}")
-    if since and since.tzinfo is None:
-        since = since.replace(tzinfo=dt.timezone.utc)
+    config = a.config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+
+    def bound(name, value):
+        ts = parse_ts(value)
+        if value and ts is None:
+            raise SystemExit(f"--{name} is not ISO8601: {value}")
+        if ts and ts.tzinfo is None:
+            ts = ts.replace(tzinfo=dt.timezone.utc)
+        return ts
+
+    since, until = bound("since", a.since), bound("until", a.until)
 
     main_files, sub_files = files_for(config, a.session)
     if not main_files:
@@ -93,20 +106,19 @@ def main():
         return 0
 
     totals = {"input": 0, "output": 0, "cache_read": 0, "cache_creation": 0}
-    seen, times = {}, []
+    seen = {}
     for path in main_files + sub_files:
-        scan(path, since, seen, totals, times)
+        scan(path, since, until, seen, totals)
 
-    start = since or (min(times) if times else None)
-    end = max(times) if times else None
-    minutes = round((end - start).total_seconds() / 60, 1) if start and end else None
     out = {
         "available": True,
         "session": a.session,
         "since": a.since,
-        "tokens": dict(totals, total=sum(totals.values())),
+        "until": a.until,
+        "new_tokens": totals["input"] + totals["cache_creation"] + totals["output"],
+        "cache_read": totals["cache_read"],
+        "tokens": totals,
         "subagent_transcripts": len(sub_files),
-        "minutes": minutes,
     }
     print(json.dumps(out))
     return 0

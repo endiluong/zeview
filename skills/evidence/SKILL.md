@@ -44,8 +44,17 @@ Before any media leaves the machine and before anything is posted:
 
 GitHub's API can't attach images to a PR, so the profile says where media goes:
 
+- `branch`: publish the files the pack cites to the repo's orphan `zeview-evidence` branch and embed the URLs it prints:
+
+  ```bash
+  "${CLAUDE_PLUGIN_ROOT}/scripts/zeview-upload.sh" --dest "pr-<n>/<review id>/<feature id>" <files...>
+  ```
+
+  Upload one folder per feature so names don't collide. The URLs are pinned to the evidence commit and visible only to people who can see the repo. On a public repo the script refuses unless you add `--allow-public`, which you add only when the profile says `Public media OK: yes`. Pushing that branch is the one write this skill makes outside the PR body, and the user chose it in setup.
+- `command`: run the profile's upload command for each file (it takes `{file}` and prints a URL), and embed the returned URLs.
 - `local`: keep files under the review folder. The pack lists each file's path relative to `~/.zeview/runs/` so the user can open it on this machine, and says the media is local.
-- `command`: run the profile's upload command for each file (it takes `{file}` and prints a URL), and embed the returned URLs. If an upload fails, fall back to the local listing for that file and say so.
+
+If an upload fails, fall back to the local listing for that file and say so. Upload only after the privacy check in step 3.
 
 ## 5. Write the pack
 
@@ -59,7 +68,8 @@ The pack ends with a data block that `/zeview:stats` (v2) reads. Fill it exactly
  "problems_caught":[{"what":"...","found_by":"feature:create-note","stage":"writer-verify"}],
  "review_findings":{"critical":0,"warning":1,"nit":0},
  "flaky":["e2e:search.spec.ts"],"quarantined":[],
- "tokens":{"writer_verify":12345,"review":67890},"minutes":{"writer_verify":6.5,"review":11.2},
+ "tokens":{"writer_verify":{"new":12345,"cache_read":400000},"review":{"new":67890,"cache_read":2100000}},
+ "minutes":{"writer_verify":6.5,"review":11.2},
  "reviewers":["inherit"]}
 -->
 ```

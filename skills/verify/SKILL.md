@@ -16,7 +16,8 @@ A change is done only when an agent has run the app and seen it work, never from
 4. Mode: `--no-fix` in `$ARGUMENTS` means **check only**: never edit code, report failures and stop. The fresh reviewer always runs this way. Otherwise you are the writer and may fix within the budget.
 5. Start the run:
    - `RUN_ID=$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)`, `RUN_DIR=<runs_dir>/$RUN_ID`, `mkdir -p "$RUN_DIR"`.
-   - Note the start time: `date -u +%Y-%m-%dT%H:%M:%SZ`.
+   - `ZEVIEW_PLUGIN=${CLAUDE_PLUGIN_ROOT}` and `WORK_DIR=<work_dir>`: verify.md's commands use both.
+   - Note the start time: `date -u +%Y-%m-%dT%H:%M:%SZ`. This and the finish time in step 4 are the run's wall-clock time.
    - Log each decision below with `"${CLAUDE_PLUGIN_ROOT}/scripts/zeview-log.sh" "$RUN_DIR/decisions.tsv" <phase> <decision> <why> <evidence> <result>`. Plain words, evidence as a pointer (path, SHA, command), one row per decision or checkpoint.
 
 ## 1. Scope the change
@@ -32,7 +33,7 @@ Run in this order, stopping early only on a launch failure:
 
 1. **Fast checks** from the profile's Checks table, in order.
 2. **Linked e2e scripts** from the `Checks` section of each touched feature, each with its exact command.
-3. **Live drive.** Launch per verify.md, run Doctor, then drive each touched feature through its recipe. Capture evidence to `$RUN_DIR/<feature-id>/` per verify.md's Evidence section: the action and the resulting state, with the app identity visible. Then Cleanup, and confirm the evidence survived it.
+3. **Live drive.** Launch per verify.md (its per-run launcher gives this run its own port and data folder; never drive the user's own server or another run's instance), run Doctor, then drive each touched feature through its recipe, including its `**Unhappy.**` steps: keyboard and focus, a retry that fails again, empty and long input, phone width. If a touched interactive feature has no unhappy steps in the map, drive those four anyway and note the gap for `/zeview:maintain-verify`. Capture evidence to `$RUN_DIR/<feature-id>/` per verify.md's Evidence section: the action and the resulting state, with the app identity visible. Then Cleanup, and confirm the evidence survived it.
 
 Each check and each feature drive is a check with an id (`lint`, `e2e:notes.spec.ts`, `feature:create-note`). For every one:
 
@@ -58,8 +59,9 @@ Check-only mode: no fixes. Record the failures and stop with outcome `fail`.
 
 ## 4. Write the run record
 
-1. Usage: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/zeview-usage.py" --session "${CLAUDE_SESSION_ID}" --since <start time>`. It reads only this session's transcript. If it prints `"available": false`, record `not measured`; never estimate.
-2. Write `$RUN_DIR/run.json`:
+1. Note the finish time. `minutes` is finish minus start, by the clock.
+2. Tokens: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/zeview-usage.py" --session "${CLAUDE_SESSION_ID}" --since <start time> --until <finish time>`. It reads only this session's transcript and reports `new_tokens` (input, cache writes and output) apart from `cache_read`. If it prints `"available": false`, record `not measured`; never estimate.
+3. Write `$RUN_DIR/run.json`:
 
 ```json
 {
@@ -76,11 +78,11 @@ Check-only mode: no fixes. Record the failures and stop with outcome `fail`.
   "features": [{"id": "create-note", "result": "pass | fail | unreachable", "evidence": ["create-note/list.png"], "note": ""}],
   "checks": [{"id": "lint", "command": "npm run lint", "result": "pass | fail | flaky", "blocking": true, "status": "active | quarantined"}],
   "problems_caught": [{"what": "save button stayed disabled after edit", "found_by": "feature:create-note", "fixed_in_attempt": 1}],
-  "usage": {"tokens": {"total": 0}, "minutes": 0}
+  "usage": {"new_tokens": 0, "cache_read": 0, "minutes": 0.0}
 }
 ```
 
-3. Evidence paths in `run.json` are relative to `$RUN_DIR`. Nothing from prod goes in the record.
+4. Evidence paths in `run.json` are relative to `$RUN_DIR`. Nothing from prod goes in the record.
 
 ## 5. Report
 
