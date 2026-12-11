@@ -97,6 +97,8 @@ check "checks: a failure resets the streak" "$(c status e2e:a | cut -f2)" "statu
 out="$(c record e2e:a pass --run q10)"
 check "checks: 10 clean runs restore" "$(printf '%s' "$out" | cut -f2,6)" "status=active	RESTORED"
 check "checks: list quarantined empty" "$(c list --quarantined)" ""
+for i in $(seq 1 20); do c record "par:$i" pass --run r >/dev/null & done; wait
+check "checks: parallel records all kept" "$(c list | grep -c '^par:')" "20"
 check "checks: unknown check is active" "$(c status lint | cut -f2)" "status=active"
 
 # --- zeview-usage.py --------------------------------------------------------
@@ -164,6 +166,18 @@ set +e
 "$scripts/zeview-upload.sh" --dest ../x --repo acme/up --allow-public "$tmp/shot.png" 2>/dev/null
 check "upload: rejects .. in dest" "$?" "1"
 set -e
+printf 'png3' >"$tmp/Screen Shot #1.png"
+out="$("$scripts/zeview-upload.sh" --dest pr-7/r3 --repo acme/up --allow-public "$tmp/Screen Shot #1.png")"
+check "upload: url is encoded" "$(printf '%s' "$out" | cut -f2 | sed 's#.*/r3/##')" "Screen%20Shot%20%231.png"
+mkdir -p "$tmp/before" "$tmp/after"; printf b >"$tmp/before/list.png"; printf a >"$tmp/after/list.png"
+set +e
+"$scripts/zeview-upload.sh" --dest pr-7/r4 --repo acme/up --allow-public "$tmp/before/list.png" "$tmp/after/list.png" 2>/dev/null
+check "upload: rejects duplicate names" "$?" "1"
+git remote set-url origin https://gitlab.example.com/team/up.git
+"$scripts/zeview-upload.sh" --dest pr-7/r5 --allow-public "$tmp/shot.png" 2>/dev/null
+check "upload: rejects non-GitHub remote" "$?" "1"
+set -e
+git remote set-url origin "$tmp/remote.git"
 rm wip.txt
 
 # --- zeview-app.py ----------------------------------------------------------
@@ -194,6 +208,23 @@ python3 "$scripts/zeview-app.py" stop --run-dir "$tmp/r1" >/dev/null
 check "app: stop" "$(val "$(python3 "$scripts/zeview-app.py" status --run-dir "$tmp/r1")" running)" "no"
 check "app: other run still up" "$(val "$(python3 "$scripts/zeview-app.py" status --run-dir "$tmp/r2")" running)" "yes"
 python3 "$scripts/zeview-app.py" stop --run-dir "$tmp/r2" >/dev/null
+
+# Two starts at once still get different ports.
+python3 "$scripts/zeview-app.py" start --run-dir "$tmp/r3" --base-port 38200 -- python3 "$app/serve.py" >"$tmp/r3.out" &
+python3 "$scripts/zeview-app.py" start --run-dir "$tmp/r4" --base-port 38200 -- python3 "$app/serve.py" >"$tmp/r4.out" &
+wait
+check "app: parallel starts get different ports" "$([ "$(val "$(cat "$tmp/r3.out")" port)" != "$(val "$(cat "$tmp/r4.out")" port)" ] && echo yes)" "yes"
+python3 "$scripts/zeview-app.py" stop --run-dir "$tmp/r3" >/dev/null
+python3 "$scripts/zeview-app.py" stop --run-dir "$tmp/r4" >/dev/null
+
+# A wrapper that exits early doesn't leave its children running.
+set +e
+python3 "$scripts/zeview-app.py" start --run-dir "$tmp/r5" --timeout 10 -- sh -c 'sleep 300 & echo $! >"$0/child.pid"; exit 1' "$tmp" 2>/dev/null
+check "app: early exit reported" "$?" "1"
+sleep 0.5
+kill -0 "$(cat "$tmp/child.pid")" 2>/dev/null
+check "app: early exit stops children" "$?" "1"
+set -e
 
 # --- locate: work_dir -------------------------------------------------------
 

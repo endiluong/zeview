@@ -1,6 +1,6 @@
 {
   "name": "zeview",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Ship changes with proof: a guided per-project setup, a verify loop that drives the real app, a fresh-agent review that re-runs verify, and a PR evidence pack.",
   "author": {
     "name": "endiluong",

@@ -18,6 +18,7 @@ State lives in DIR/checks.json. Only the standard library is used.
 
 import argparse
 import datetime as dt
+import fcntl
 import json
 import os
 import sys
@@ -101,11 +102,16 @@ def main():
     a = p.parse_args()
 
     path = os.path.join(a.state, "checks.json")
-    data = load(path)
-
+    os.makedirs(a.state, exist_ok=True)
+    # Reviewers can record at the same time; hold a lock across
+    # read-change-write so no result is lost.
+    with open(os.path.join(a.state, "checks.lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = load(path)
+        if a.cmd == "record":
+            c, event = record(data, a.check, a.result, a.run)
+            save(path, data)
     if a.cmd == "record":
-        c, event = record(data, a.check, a.result, a.run)
-        save(path, data)
         print(line(a.check, c) + (f"\t{event}" if event else ""))
     elif a.cmd == "status":
         print(line(a.check, data["checks"].get(a.check, blank())))

@@ -49,13 +49,17 @@ dest="${dest%/}"
 
 if [ -z "$repo" ]; then
 	url="$(git remote get-url "$remote")"
+	case "$url" in
+		*github.com[:/]*) ;;
+		*) printf 'zeview-upload: remote %s is not on github.com; this helper only builds GitHub URLs\n' "$remote" >&2; exit 1 ;;
+	esac
 	repo="${url%.git}"
 	repo="${repo#*github.com[:/]}"
 fi
-case "$repo" in
-	*/*) ;;
-	*) printf 'zeview-upload: cannot tell owner/name from remote; pass --repo\n' >&2; exit 1 ;;
-esac
+if ! printf '%s' "$repo" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'; then
+	printf 'zeview-upload: cannot tell owner/name from %s; pass --repo owner/name\n' "$repo" >&2
+	exit 1
+fi
 
 if [ "$allow_public" -ne 1 ]; then
 	private="$(gh api "repos/$repo" --jq .private)"
@@ -68,6 +72,15 @@ fi
 for f in "${files[@]}"; do
 	[ -f "$f" ] || { printf 'zeview-upload: no such file %s\n' "$f" >&2; exit 1; }
 done
+dupes="$(for f in "${files[@]}"; do basename "$f"; done | sort | uniq -d)"
+if [ -n "$dupes" ]; then
+	printf 'zeview-upload: two files share the name %s; upload them under different --dest folders\n' "$dupes" >&2
+	exit 1
+fi
+
+urlpath() {
+	python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$1"
+}
 
 # Build the new commit on top of the remote branch, if it exists.
 parent=""
@@ -100,5 +113,5 @@ fi
 git push -q "$remote" "$commit:refs/heads/$branch"
 
 for f in "${files[@]}"; do
-	printf '%s\thttps://github.com/%s/raw/%s/%s/%s\n' "$f" "$repo" "$commit" "$dest" "$(basename "$f")"
+	printf '%s\thttps://github.com/%s/raw/%s/%s\n' "$f" "$repo" "$commit" "$(urlpath "$dest/$(basename "$f")")"
 done

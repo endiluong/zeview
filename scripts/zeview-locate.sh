@@ -25,9 +25,10 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 
 # In a linked worktree (the fresh reviewer works in one), a local or
 # home profile belongs to the main checkout, so resolve that too.
-common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
-main_root="$(dirname "$common_dir")"
-[ -d "$main_root" ] || main_root="$repo_root"
+# `git worktree list` names the main worktree first; this also holds for
+# submodules and --separate-git-dir, where the git dir isn't <root>/.git.
+main_root="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+[ -n "$main_root" ] && [ -d "$main_root" ] || main_root="$repo_root"
 
 remote="$(git config --get remote.origin.url 2>/dev/null || true)"
 if [ -n "$remote" ]; then
@@ -105,7 +106,9 @@ case "${1:-}" in
 				;;
 			local)
 				zeview_dir="$main_root/.zeview"
-				exclude="$(git -C "$main_root" rev-parse --path-format=absolute --git-path info/exclude)"
+				# --path-format=absolute needs git 2.31; resolve the path by hand.
+				exclude="$(cd "$main_root" && git rev-parse --git-path info/exclude)"
+				case "$exclude" in /*) ;; *) exclude="$main_root/$exclude" ;; esac
 				mkdir -p "$(dirname "$exclude")"
 				touch "$exclude"
 				grep -qxF '/.zeview/' "$exclude" || printf '/.zeview/\n' >>"$exclude"
