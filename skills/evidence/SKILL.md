@@ -1,0 +1,92 @@
+---
+name: evidence
+description: "Build the PR evidence pack from a fresh reviewer's verify run: screenshots or video, verify results, the review verdict, flaky checks, a touched-features note, tokens and time, and a machine-readable data block for stats. Checks for prod data, then writes the pack into the PR body. Used by /zeview:review; run /zeview:evidence <review folder> to rebuild or re-post a pack."
+argument-hint: "<review folder under ~/.zeview/runs> [PR number]"
+---
+
+<!--
+The decision-trail parts are adapted from pstack's show-me-your-work (https://github.com/cursor/plugins/tree/main/pstack).
+Copyright (c) 2026 Lauren Tan. MIT License, see LICENSES/pstack-MIT.txt in the Zeview repo.
+-->
+
+# Evidence pack
+
+Humans review evidence, not diffs. The pack is what the user reads to decide whether to merge, so it must be true, checkable and short. It comes from the fresh reviewer's run, never only from the writer's.
+
+Read `${CLAUDE_PLUGIN_ROOT}/references/safety.md` first, especially rules 5 and 6. Read the profile's Evidence section.
+
+## 1. Gather
+
+From the review folder (`$ARGUMENTS`, or the one `/zeview:review` just made):
+
+- Each reviewer's `run.json` and its evidence files.
+- The verdict from the review.
+- The writer's `run.json` for the same head SHA, if one exists: its `fix_attempts` and `problems_caught` are the problems verify caught before review.
+- Usage for the review (from `/zeview:review`) and for the writer's verify run (from its `run.json`). Either may be `not measured`.
+- Quarantined checks: `"${CLAUDE_PLUGIN_ROOT}/scripts/zeview-checks.py" --state <state_dir> list --quarantined`.
+
+## 2. Audit before you write
+
+Following show-me-your-work's rule ("fix the log, not the story"):
+
+- Every claim in the pack points at a file that exists and shows what the claim says. Open each screenshot you cite and look at it.
+- A feature the reviewer couldn't drive is listed as not verified, with the reason. Never report a skipped path as verified through another one.
+- A check marked pass in the writer's run but fail in the reviewer's is a headline, not a footnote.
+
+## 3. Privacy check
+
+Before any media leaves the machine and before anything is posted:
+
+- Look at every screenshot and text excerpt for prod data: real names, emails, IDs, tokens, customer rows, internal hostnames. Drop, crop or blur what you find, and note that you did.
+- On a public repo (profile `Repo visibility`), also leave out internal URLs, nonprod hostnames and log excerpts. Summarise instead.
+
+## 4. Media
+
+GitHub's API can't attach images to a PR, so the profile says where media goes:
+
+- `branch`: publish the files the pack cites to the repo's orphan `zeview-evidence` branch and embed the URLs it prints:
+
+  ```bash
+  "${CLAUDE_PLUGIN_ROOT}/scripts/zeview-upload.sh" --dest "pr-<n>/<review id>/<feature id>" <files...>
+  ```
+
+  Upload one folder per feature so names don't collide. The URLs are pinned to the evidence commit and visible only to people who can see the repo. On a public repo the script refuses unless you add `--allow-public`, which you add only when the profile says `Public media OK: yes`. Pushing that branch is the one write this skill makes outside the PR body, and the user chose it in setup.
+- `command`: run the profile's upload command for each file (it takes `{file}` and prints a URL), and embed the returned URLs.
+- `local`: keep files under the review folder. The pack lists each file's path relative to `~/.zeview/runs/` so the user can open it on this machine, and says the media is local.
+
+If an upload fails, fall back to the local listing for that file and say so. Upload only after the privacy check in step 3.
+
+## 5. Write the pack
+
+Use `references/pack-template.md`. Keep it scannable: the outcome first, then what was proven, then what needs the user's attention. Write plainly; no filler.
+
+The pack ends with a data block that `/zeview:stats` (v2) reads. Fill it exactly; use `null` for anything not measured:
+
+```html
+<!-- zeview:data
+{"schema":1,"head":"<sha>","verify_outcome":"pass","writer_fix_attempts":1,"fix_budget":3,
+ "problems_caught":[{"what":"...","found_by":"feature:create-note","stage":"writer-verify"}],
+ "review_findings":{"critical":0,"warning":1,"nit":0},
+ "flaky":["e2e:search.spec.ts"],"quarantined":[],
+ "tokens":{"writer_verify":{"new":12345,"cache_read":400000},"review":{"new":67890,"cache_read":2100000}},
+ "minutes":{"writer_verify":6.5,"review":11.2},
+ "reviewers":["inherit"]}
+-->
+```
+
+`problems_caught` counts both problems the writer's verify loop fixed (`stage: writer-verify`) and failures the fresh reviewer's verify found (`stage: review-verify`). These are how the v1 gate's "verify caught a real bug" is counted.
+
+## 6. Put it on the PR
+
+Save the pack to `<review folder>/pack.md`. Then write it into the PR body between `<!-- zeview:evidence:start -->` and `<!-- zeview:evidence:end -->`, replacing any earlier pack and leaving the rest of the body untouched:
+
+1. `gh api repos/{owner}/{repo}/pulls/<n> --jq .body > <review folder>/body.md`
+2. Replace or append the marked section in that file.
+3. `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<review folder>/body.md`
+4. Read the body back and confirm the pack is there.
+
+With no PR yet (a branch review), stop after saving `pack.md` and tell the user where it is.
+
+## 7. Decision trail
+
+Log the pack's key decisions (what was cropped or dropped, which media was uploaded, anything not verified) with `"${CLAUDE_PLUGIN_ROOT}/scripts/zeview-log.sh" "<review folder>/decisions.tsv" evidence <decision> <why> <evidence> <result>`. The log stays local; never commit it.
