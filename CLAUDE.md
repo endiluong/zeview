@@ -8,7 +8,7 @@ This repo is the Zeview Claude Code plugin and its one-plugin marketplace. The d
 - `skills/<name>/SKILL.md`: the plugin's skills, invoked as `/zeview:<name>`. Skill-specific files sit in `skills/<name>/references/`.
 - `agents/`: plugin subagents, spawned as `zeview:<name>`.
 - `references/`: files every skill reads (`safety.md`, `storage.md`). Skills reach them through `${CLAUDE_PLUGIN_ROOT}`.
-- `templates/`: the project profile and verify file shapes that setup fills in.
+- `templates/`: the project profile and verify file shapes that setup fills in, and `docs/`, the three principle docs it drafts.
 - `scripts/`: helpers the skills run. Bash and Python 3 standard library only, so they work on WSL, macOS and Linux with nothing installed. One exception: `zeview-browser-check.cjs` is Node, because it has to load the project's own Playwright; it only runs in projects that already have Node and Playwright.
 - `tests/run.sh`: tests for the scripts.
 

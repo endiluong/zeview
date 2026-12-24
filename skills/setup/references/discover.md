@@ -43,6 +43,10 @@ Look for each item in the repo. Record what you found with its file and line, or
 - `CLAUDE.md`, `AGENTS.md`, `.claude/` (skills, agents, settings, hooks), `.cursor/`, existing verify or control skills.
 - PR templates and review tools: `.github/pull_request_template.md`, CodeRabbit, Sonar, Danger.
 
+## Principles
+
+- `docs/PRODUCT.md`, `docs/DESIGN.md`, `docs/SECURITY.md`, and docs that cover the same ground under other names: vision, roadmap, style guide, design system, threat model, root or `.github/SECURITY.md`.
+
 ## Repo facts
 
 - Visibility: `gh api repos/{owner}/{repo} --jq .private` when `gh` is available.

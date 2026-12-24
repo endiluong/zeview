@@ -77,6 +77,55 @@ git worktree add -q --detach "$tmp/team-wt" HEAD
 check "locate: worktree uses its own committed copy" \
 	"$(cd "$tmp/team-wt" && "$scripts/zeview-locate.sh" | sed -n 's/^zeview_dir=//p')" "$tmp/team-wt/.zeview"
 
+# --- zeview-docs.sh ---------------------------------------------------------
+
+docs="$scripts/zeview-docs.sh"
+cd "$tmp/team"
+out="$("$docs")"
+check "docs: none found still exits 0" "$(printf '%s\n' "$out" | grep -c '=missing$')" "3"
+check "docs: one warning per missing doc" "$(printf '%s\n' "$out" | grep -c '^warning: docs/')" "3"
+mkdir docs
+echo "base rule" >docs/PRODUCT.md
+printf ' \n' >docs/DESIGN.md
+out="$("$docs")"
+check "docs: working tree" "$(val "$out" product)" "$tmp/team/docs/PRODUCT.md"
+check "docs: blank file is missing" "$(val "$out" design)" "missing"
+check "docs: warns only about the missing" "$(printf '%s\n' "$out" | grep -c '^warning: ')" "2"
+check "docs: uncommitted doc isn't on the ref" "$(val "$("$docs" --ref main)" product)" "missing"
+git add docs/PRODUCT.md && git commit -q -m "add product doc"
+git checkout -q -b loosen
+echo "looser rule" >docs/PRODUCT.md && git commit -q -am "loosen"
+out="$(cd docs && "$docs" --ref main --out "$tmp/principles")"
+check "docs: --out prints the copy" "$(val "$out" product)" "$tmp/principles/PRODUCT.md"
+check "docs: --ref reads the base, not the PR" "$(cat "$tmp/principles/PRODUCT.md")" "base rule"
+check "docs: missing doc isn't copied" "$(ls "$tmp/principles")" "PRODUCT.md"
+set +e
+"$docs" --ref nope >/dev/null 2>&1
+check "docs: unknown ref is an error" "$?" "2"
+"$docs" --out >/dev/null 2>&1
+check "docs: bad usage" "$?" "1"
+set -e
+mkdir -p "$tmp/local/.zeview/docs" && echo "private rule" >"$tmp/local/.zeview/docs/SECURITY.md"
+out="$(cd "$tmp/local-wt" && "$docs" --ref HEAD)"
+check "docs: local storage found from a worktree" "$(val "$out" security)" "$tmp/local/.zeview/docs/SECURITY.md"
+cd "$tmp/app"
+mkdir -p "$ZEVIEW_HOME/projects/acme__app/docs" && echo "home rule" >"$ZEVIEW_HOME/projects/acme__app/docs/DESIGN.md"
+check "docs: home storage" "$(val "$("$docs")" design)" "$ZEVIEW_HOME/projects/acme__app/docs/DESIGN.md"
+
+check "docs: says a doc is private" "$(val "$("$docs")" design_from)" "private"
+mkdir docs && echo "repo rule" >docs/DESIGN.md && echo "report bugs to x" >docs/SECURITY.md
+check "docs: private doc wins over the repo's" "$(val "$("$docs")" design)" "$ZEVIEW_HOME/projects/acme__app/docs/DESIGN.md"
+check "docs: falls back to the repo's" "$(val "$("$docs")" security_from)" "repo"
+rm -r docs
+cd "$tmp/team"
+git checkout -q main
+rm -f docs/DESIGN.md
+echo "root rule" >SECURITY.md && ln -s ../SECURITY.md docs/SECURITY.md && ln -s ../../gone.md docs/DESIGN.md
+git add . && git commit -q -m "link docs"
+out="$("$docs" --ref main --out "$tmp/linked")"
+check "docs: --ref follows a symlink" "$(cat "$tmp/linked/SECURITY.md")" "root rule"
+check "docs: --ref dangling symlink is missing" "$(val "$out" design)" "missing"
+
 # --- zeview-checks.py -------------------------------------------------------
 
 st="$tmp/state"

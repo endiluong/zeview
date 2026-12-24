@@ -20,7 +20,7 @@ Zeview's scripts need `bash`, `git` and `python3`, and `gh` for PR work. On Wind
 
 | Command | What it does |
 | --- | --- |
-| `/zeview:setup` | Once per project. Reads the repo, asks only what the code can't show, has two or more separate agents propose a workflow for you to pick from, sets up the local environment and generates the verify file. Re-run a single phase with `/zeview:setup <phase>`. |
+| `/zeview:setup` | Once per project. Reads the repo, asks only what the code can't show, drafts your product, design and security docs, has two or more separate agents propose a workflow for you to pick from, sets up the local environment and generates the verify file. Re-run a single phase with `/zeview:setup <phase>`. |
 | `/zeview:verify` | After a change. Runs the fast checks, the e2e scripts linked to the features the change touches, and drives those features in the real app. Fixes and retries up to 3 times, then stops and hands you what it tried. `--no-fix` only checks. |
 | `/zeview:review <PR>` | After opening a PR. A fresh agent that sees only the diff, the issue and the evidence re-runs verify in a clean worktree and reviews the change. The evidence pack from its run goes into the PR body. |
 | `/zeview:evidence` | Rebuilds or re-posts an evidence pack. Normally run by review. |
@@ -28,6 +28,20 @@ Zeview's scripts need `bash`, `git` and `python3`, and `gh` for PR work. On Wind
 | `/zeview:maintain-verify` | Periodic audit that keeps the feature map true as the app changes. |
 
 The daily loop: make a change → `/zeview:verify` → open the PR → `/zeview:review <PR>` → read the evidence pack → merge.
+
+## Tell the reviewer how your product should work
+
+A change can run perfectly and still be the wrong change. Three short docs give the reviewer your rules to check against:
+
+| Doc | Holds |
+| --- | --- |
+| `docs/PRODUCT.md` | Who it's for, what must always hold, what you're not building |
+| `docs/DESIGN.md` | How the interface, API or command line should look and respond |
+| `docs/SECURITY.md` | What you protect, from whom, and which risks you accept |
+
+Each project has its own. Setup drafts them from the repo and you correct them. For a project that is already set up, run `/zeview:setup principles`. With storage `local` or `home` they are saved next to the profile instead of in the repo.
+
+Breaking a rule under **Must** is a critical finding, which turns the CI gate below red. Going against one under **Prefer** is a warning. Reviews read the docs from the PR's base branch, so new or changed rules apply once they are merged. If a doc is missing, the review shows a warning, skips that check and carries on.
 
 ## Make CI go red without a clean review
 
@@ -60,7 +74,7 @@ A failing check gets one retry. A check that fails then passes on two different 
 
 ## Roadmap
 
-- **v1 (this release):** setup phases 1 to 3 plus the local environment, verify with a feature map, fresh-agent review, PR evidence pack with tokens and time.
+- **v1 (this release):** setup phases 1 to 3 plus the local environment, verify with a feature map, fresh-agent review against the project's principle docs, PR evidence pack with tokens and time.
 - **v2:** setup phases 4 (deploy targets) and 5, the learn step, regression attribution, `/zeview:stats`, blast radius from the dependency graph, feature-to-test map and co-change history.
 - **v3:** setup phase 6, CI integration beyond the review gate, post-release fuzzing, earned autonomy.
 

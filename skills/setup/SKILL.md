@@ -1,7 +1,7 @@
 ---
 name: setup
-description: "Guided first-time setup that tailors Zeview to one repo: discover the stack, confirm what the code can't show, compare 2+ workflow proposals from separate agents, set up the local environment and generate the project verify file. Use for /zeview:setup, \"set up zeview\", or when another Zeview skill finds no profile. Re-runnable per phase: /zeview:setup <phase>."
-argument-hint: "[discover | confirm | propose | local-env]"
+description: "Guided first-time setup that tailors Zeview to one repo: discover the stack, confirm what the code can't show, draft the product, design and security docs, compare 2+ workflow proposals from separate agents, set up the local environment and generate the project verify file. Use for /zeview:setup, \"set up zeview\", or when another Zeview skill finds no profile. Re-runnable per phase: /zeview:setup <phase>."
+argument-hint: "[discover | confirm | principles | propose | local-env]"
 disable-model-invocation: true
 ---
 
@@ -47,6 +47,12 @@ Always ask, unless already answered:
 If the repo already has CI and deploy infra, also ask whether to run the deeper phases (4 deploy targets, 5, 6) now or later. In this release they are not built yet: record the answer as `later` with the version that brings them (v2 for 4 and 5, v3 for 6).
 
 The phase ends when Open gaps is empty or holds only items the user chose to leave open. Then run `zeview-locate.sh init <storage>`, write the profile to the printed `profile` path, and set the phase table. For `committed`, tell the user the files are new and uncommitted; they go in through a normal PR.
+
+## Principles
+
+Follow `references/principles.md`: draft `PRODUCT.md`, `DESIGN.md` and `SECURITY.md` from the repo, have the user correct them, and save them where the profile's `storage` says. The reviewer checks PRs against them. Optional: if the user skips it, go on, and reviews warn about the missing docs.
+
+A project set up before this step existed runs only this: `/zeview:setup principles`.
 
 ## Phase 3: Propose
 
