@@ -13,6 +13,8 @@ Checks: <lint pass · typecheck pass · unit pass · e2e:notes.spec.ts flaky (pa
 
 <For changes with no UI: the requests made and the responses seen, summarised.>
 
+Principles: <checked against PRODUCT, DESIGN> <· ⚠️ docs/SECURITY.md not found, so its check was skipped. Create it with `/zeview:setup principles`>
+
 ### Needs your attention
 
 - <Act on / critical findings, one line each with file:line>

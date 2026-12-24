@@ -1,6 +1,6 @@
 ---
 schema: 1
-zeview_version: 0.1.3
+zeview_version: 0.1.4
 storage: committed | local | home
 updated: YYYY-MM-DD
 ---
@@ -96,6 +96,7 @@ The user merges every PR. Earned autonomy arrives in v3; until then this section
 | --- | --- | --- |
 | 1 Discover | <done> | |
 | 2 Confirm | <done> | |
+| Principles | <done: PRODUCT, DESIGN, SECURITY, or skipped> | |
 | 3 Propose | <done> | |
 | 4 Environments: local | <done> | |
 | 4 Environments: deploy targets | <later (v2)> | |

@@ -23,6 +23,7 @@ From the review folder (`$ARGUMENTS`, or the one `/zeview:review` just made):
 - The verdict from the review.
 - The writer's `run.json` for the same head SHA, if one exists: its `fix_attempts` and `problems_caught` are the problems verify caught before review.
 - Usage for the review (from `/zeview:review`) and for the writer's verify run (from its `run.json`). Either may be `not measured`.
+- Principle docs: the files in `<review folder>/principles/` are the ones checked. Any of `PRODUCT.md`, `DESIGN.md` and `SECURITY.md` not there gets a warning line in the pack. It is only a warning: it doesn't change the outcome and isn't counted in `review_findings`.
 - Quarantined checks: `"${CLAUDE_PLUGIN_ROOT}/scripts/zeview-checks.py" --state <state_dir> list --quarantined`.
 
 ## 2. Audit before you write
