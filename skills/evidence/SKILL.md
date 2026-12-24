@@ -74,6 +74,11 @@ The pack ends with a data block that `/zeview:stats` (v2) reads. Fill it exactly
 -->
 ```
 
+`scripts/zeview-gate.py` fails CI from two of these fields, so they must be exact:
+
+- `head`: the full 40-character SHA the reviewers checked out, never the PR's newer head.
+- `review_findings.critical`: a number, never `null`. With several reviewers, count each distinct critical once, whatever bucket the lead put it in, except Dismissed.
+
 `problems_caught` counts both problems the writer's verify loop fixed (`stage: writer-verify`) and failures the fresh reviewer's verify found (`stage: review-verify`). These are how the v1 gate's "verify caught a real bug" is counted.
 
 ## 6. Put it on the PR

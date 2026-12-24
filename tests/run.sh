@@ -226,6 +226,47 @@ kill -0 "$(cat "$tmp/child.pid")" 2>/dev/null
 check "app: early exit stops children" "$?" "1"
 set -e
 
+# --- zeview-gate.py ---------------------------------------------------------
+
+sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+# gate BODY: judge a PR whose latest commit is $sha; prints the exit code, then the output.
+gate() {
+	local rc=0 out
+	out="$(python3 -c 'import json,sys; print(json.dumps({"head":{"sha":sys.argv[1]},"body":sys.argv[2] or None}))' "$sha" "$1" |
+		GITHUB_ACTIONS="${2:-}" python3 "$scripts/zeview-gate.py" --pr-json -)" || rc=$?
+	printf '%s %s' "$rc" "$out"
+}
+# pack HEAD CRITICAL [OUTCOME] [QUOTED TEXT]
+pack() {
+	printf 'Intro\n<!-- zeview:evidence:start -->\n%s\n<!-- zeview:data\n{"schema":1,"head":"%s","verify_outcome":"%s",\n "review_findings":{"critical":%s,"warning":2,"nit":0}}\n-->\n<!-- zeview:evidence:end -->\n' \
+		"${4:-}" "$1" "${3:-pass}" "$2"
+}
+has() { case "$1" in *"$2"*) echo yes ;; *) echo "no: $1" ;; esac; }
+old=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+check "gate: clean review passes" "$(gate "$(pack $sha 0)")" "0 clean: the review of aaaaaaa has no criticals"
+check "gate: CRLF body passes" "$(gate "$(pack $sha 0 | sed 's/$/\r/')" | cut -c1)" "0"
+check "gate: short SHA passes" "$(gate "$(pack aaaaaaa 0)" | cut -c1)" "0"
+check "gate: too-short SHA fails" "$(gate "$(pack aaa 0)" | cut -c1)" "1"
+check "gate: critical fails" "$(has "$(gate "$(pack $sha 1)")" "1 error: the review of aaaaaaa found 1 critical finding.")" "yes"
+check "gate: older commit fails" "$(has "$(gate "$(pack $old 0)")" "1 error: the posted review is for bbbbbbb, but the latest commit is aaaaaaa")" "yes"
+check "gate: empty body fails" "$(has "$(gate "")" "1 error: no evidence pack")" "yes"
+check "gate: cut-off pack fails" "$(gate "$(pack $sha 0 | sed '/evidence:end/d')" | cut -c1)" "1"
+check "gate: null criticals fail" "$(gate "$(pack $sha null)" | cut -c1)" "1"
+check "gate: bad JSON fails" "$(gate "$(pack $sha '')" | cut -c1)" "1"
+check "gate: verify fail without criticals warns" "$(has "$(gate "$(pack $sha 0 fail)")" "0 warning: the review has no criticals, but its verify outcome is 'fail'")" "yes"
+check "gate: a quoted clean pack can't hide a critical" "$(gate "$(pack $sha 2 pass "$(pack $sha 0)")" | cut -c1)" "1"
+check "gate: annotates on GitHub Actions" "$(has "$(gate "$(pack $sha 3)" true)" "1 ::error title=Zeview gate::the review of aaaaaaa found 3 critical findings")" "yes"
+mkdir -p "$tmp/bin"
+printf '#!/bin/sh\n[ "$*" = "api repos/acme/app/pulls/7" ] && cat "%s/pr.json"\n' "$tmp" >"$tmp/bin/gh"
+chmod +x "$tmp/bin/gh"
+python3 -c 'import json,sys; print(json.dumps({"head":{"sha":sys.argv[1]},"body":sys.argv[2]}))' "$sha" "$(pack $sha 0)" >"$tmp/pr.json"
+check "gate: reads the PR through gh" "$(PATH="$tmp/bin:$PATH" GITHUB_REPOSITORY=acme/app python3 "$scripts/zeview-gate.py" 7 | cut -d: -f1)" "clean"
+set +e
+PATH="$tmp/bin:$PATH" python3 "$scripts/zeview-gate.py" 8 --repo acme/app >/dev/null 2>&1
+check "gate: unreadable PR is an error" "$?" "2"
+set -e
+
 # --- locate: work_dir -------------------------------------------------------
 
 cd "$tmp/app"
