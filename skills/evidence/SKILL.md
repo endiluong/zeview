@@ -23,7 +23,7 @@ From the review folder (`$ARGUMENTS`, or the one `/zeview:review` just made):
 - The verdict from the review.
 - The writer's `run.json` for the same head SHA, if one exists: its `fix_attempts` and `problems_caught` are the problems verify caught before review.
 - Usage for the review (from `/zeview:review`) and for the writer's verify run (from its `run.json`). Either may be `not measured`.
-- Principle docs: the files in `<review folder>/principles/` are the ones checked. Any of `PRODUCT.md`, `DESIGN.md` and `SECURITY.md` not there gets a warning line in the pack. It is only a warning: it doesn't change the outcome and isn't counted in `review_findings`.
+- Principle docs: `<review folder>/principles.txt` says which docs were checked, which are private (`_from=private`), and holds a `warning:` line for each one missing, or the error if the lookup failed. Copy the warnings into the pack. They don't change the outcome and aren't counted in `review_findings`. With no such file (a review from an older Zeview), leave the Principles line out.
 - Quarantined checks: `"${CLAUDE_PLUGIN_ROOT}/scripts/zeview-checks.py" --state <state_dir> list --quarantined`.
 
 ## 2. Audit before you write
@@ -39,7 +39,7 @@ Following show-me-your-work's rule ("fix the log, not the story"):
 Before any media leaves the machine and before anything is posted:
 
 - Look at every screenshot and text excerpt for prod data: real names, emails, IDs, tokens, customer rows, internal hostnames. Drop, crop or blur what you find, and note that you did.
-- Take out any text from a private principle doc (`_from=private` in `zeview-docs.sh` output). Name the file and heading only.
+- Take out any text from a private principle doc (`_from=private` in `principles.txt`). Name the file and heading only.
 - On a public repo (profile `Repo visibility`), also leave out internal URLs, nonprod hostnames and log excerpts. Summarise instead.
 
 ## 4. Media

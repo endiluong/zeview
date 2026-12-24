@@ -58,6 +58,8 @@ Be especially careful about dismissing security findings and correctness bugs. T
 
 A finding that quotes a rule from the project's `PRODUCT.md`, `DESIGN.md` or `SECURITY.md` is not a preference. Read the rule in the copy you were given. If the change does break it, keep the finding and its severity. Dismiss it only when the rule doesn't say what the reviewer claims, or the change doesn't break it.
 
+For a doc marked `(private)`, never quote or paraphrase its text in your output, which is posted on the PR. Name only the file and heading.
+
 ## Verdict Calibration
 
 A good verdict is useful, not comprehensive. The user should be able to read the "Act On" section, fix those issues, and ship with confidence. If your "Act On" list has more than 5 items, you're probably not filtering hard enough.
