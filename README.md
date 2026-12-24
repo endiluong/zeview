@@ -29,6 +29,21 @@ Zeview's scripts need `bash`, `git` and `python3`, and `gh` for PR work. On Wind
 
 The daily loop: make a change → `/zeview:verify` → open the PR → `/zeview:review <PR>` → read the evidence pack → merge.
 
+## Make CI go red without a clean review
+
+If a workflow runs `/zeview:review`, a green job only means the review ran. Add the gate as the next step, so the job passes only when a review of the PR's latest commit is posted with no critical findings:
+
+```yaml
+- name: Require a clean review
+  env:
+    GH_TOKEN: ${{ github.token }}
+  run: python3 <path to the zeview checkout>/scripts/zeview-gate.py <PR number>
+```
+
+The job needs `pull-requests: read`. The gate fails when no evidence pack is posted, when the pack is for an older commit, when it can't be read, and when it lists a critical. A verify outcome other than `pass` with no criticals shows a warning and stays green.
+
+Two GitHub behaviours to know: a job skipped by an `if:` counts as passed even when it's a required check, and a run started by hand (`workflow_dispatch`) doesn't show on the PR.
+
 ## What Zeview stores, and where
 
 Setup asks, per project, where the profile and verify file live: **committed** (`.zeview/` in git, for the team), **local** (`.zeview/` hidden through `.git/info/exclude`), or **home** (`~/.zeview/projects/`, nothing in the repo). Run records, screenshots, flaky-check state and token counts always stay in `~/.zeview/`, never in the repo. Review worktrees and per-run app data go in `${TMPDIR:-/tmp}/zeview-work/` (`ZEVIEW_WORK` moves it), because many servers refuse to serve files from a path with a dot folder in it.
@@ -47,7 +62,7 @@ A failing check gets one retry. A check that fails then passes on two different 
 
 - **v1 (this release):** setup phases 1 to 3 plus the local environment, verify with a feature map, fresh-agent review, PR evidence pack with tokens and time.
 - **v2:** setup phases 4 (deploy targets) and 5, the learn step, regression attribution, `/zeview:stats`, blast radius from the dependency graph, feature-to-test map and co-change history.
-- **v3:** setup phase 6, CI integration, post-release fuzzing, earned autonomy.
+- **v3:** setup phase 6, CI integration beyond the review gate, post-release fuzzing, earned autonomy.
 
 ## Credits
 
