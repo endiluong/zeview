@@ -6,7 +6,7 @@ Draft `PRODUCT.md`, `DESIGN.md` and `SECURITY.md` from the repo and have the use
 
 Run `"${CLAUDE_PLUGIN_ROOT}/scripts/zeview-docs.sh"`. Work only on the docs it reports `missing`, unless the user asked to revise one that exists.
 
-Never overwrite an existing doc. If it lacks sections the template has, show the additions and add them only after the user says yes. A `docs/SECURITY.md` that only says how to report a vulnerability is a common case: keep that text and offer to add the threat model below it.
+Never overwrite an existing doc. If it lacks sections the template has, show the additions and add them only after the user says yes. A `docs/SECURITY.md` that only says how to report a vulnerability is a common case: keep that text and offer to add the threat model below it. With `local` or `home` storage, leave the repo's file alone and write the threat model as a private doc (step 4), which wins over the repo's.
 
 ## 2. Draft
 
@@ -41,7 +41,7 @@ Confirm every Must rule and every accepted risk explicitly. Remove a guess the u
 Where they go follows the profile's `storage`:
 
 - `committed`: `<repo_root>/docs/`. They are new, uncommitted files. Tell the user to merge them through a normal PR, because reviews read them from the PR's base branch.
-- `local` or `home`: `<zeview_dir>/docs/`, so nothing is added to the repo. CI can't see them there and will warn. If the user wants them in the repo's `docs/` instead, that is their yes for those files.
+- `local` or `home`: `<zeview_dir>/docs/`, so nothing is added to the repo. Reviews name the rule a PR breaks but don't quote these private docs on the PR. CI can't see them there and will warn. If the user wants them in the repo's `docs/` instead, that is their yes for those files.
 
 On a public repo, tell the user that GitHub shows `docs/SECURITY.md` as the repo's security policy, so its text should be fine for anyone to read.
 

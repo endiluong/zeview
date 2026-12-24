@@ -39,6 +39,7 @@ Following show-me-your-work's rule ("fix the log, not the story"):
 Before any media leaves the machine and before anything is posted:
 
 - Look at every screenshot and text excerpt for prod data: real names, emails, IDs, tokens, customer rows, internal hostnames. Drop, crop or blur what you find, and note that you did.
+- Take out any text from a private principle doc (`_from=private` in `zeview-docs.sh` output). Name the file and heading only.
 - On a public repo (profile `Repo visibility`), also leave out internal URLs, nonprod hostnames and log excerpts. Summarise instead.
 
 ## 4. Media

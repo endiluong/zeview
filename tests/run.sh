@@ -112,6 +112,20 @@ cd "$tmp/app"
 mkdir -p "$ZEVIEW_HOME/projects/acme__app/docs" && echo "home rule" >"$ZEVIEW_HOME/projects/acme__app/docs/DESIGN.md"
 check "docs: home storage" "$(val "$("$docs")" design)" "$ZEVIEW_HOME/projects/acme__app/docs/DESIGN.md"
 
+check "docs: says a doc is private" "$(val "$("$docs")" design_from)" "private"
+mkdir docs && echo "repo rule" >docs/DESIGN.md && echo "report bugs to x" >docs/SECURITY.md
+check "docs: private doc wins over the repo's" "$(val "$("$docs")" design)" "$ZEVIEW_HOME/projects/acme__app/docs/DESIGN.md"
+check "docs: falls back to the repo's" "$(val "$("$docs")" security_from)" "repo"
+rm -r docs
+cd "$tmp/team"
+git checkout -q main
+rm -f docs/DESIGN.md
+echo "root rule" >SECURITY.md && ln -s ../SECURITY.md docs/SECURITY.md && ln -s ../../gone.md docs/DESIGN.md
+git add . && git commit -q -m "link docs"
+out="$("$docs" --ref main --out "$tmp/linked")"
+check "docs: --ref follows a symlink" "$(cat "$tmp/linked/SECURITY.md")" "root rule"
+check "docs: --ref dangling symlink is missing" "$(val "$out" design)" "missing"
+
 # --- zeview-checks.py -------------------------------------------------------
 
 st="$tmp/state"

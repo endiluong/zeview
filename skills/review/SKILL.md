@@ -33,7 +33,7 @@ Note the start time (`date -u +%Y-%m-%dT%H:%M:%SZ`). Then:
 
 ## 2. Launch the fresh reviewers
 
-Build each prompt from `references/reviewer-prompt.md`, with `{RUBRIC}` from `references/rubric.md`, `{CODE_QUALITY}` from `references/code-quality-review.md`, `{PLUGIN_ROOT}` = `${CLAUDE_PLUGIN_ROOT}`, `{PRINCIPLES}` = one line per principle doc found with the path of its copy (or "none"), and a distinct `RUN_ID`/`RUN_DIR` per reviewer under `$REVIEW_DIR`.
+Build each prompt from `references/reviewer-prompt.md`, with `{RUBRIC}` from `references/rubric.md`, `{CODE_QUALITY}` from `references/code-quality-review.md`, `{PLUGIN_ROOT}` = `${CLAUDE_PLUGIN_ROOT}`, `{PRINCIPLES}` = one line per principle doc found with the path of its copy and `(private)` when its `_from` line says so (or "none"), and a distinct `RUN_ID`/`RUN_DIR` per reviewer under `$REVIEW_DIR`.
 
 Launch one reviewer per entry in the profile's `Review models` (default: one, `inherit`) with the Agent tool, `subagent_type: zeview:fresh-reviewer`, all in one message. Set `model` per entry; omit it for `inherit`. If a model name is rejected, use the closest available one and note it in the pack.
 

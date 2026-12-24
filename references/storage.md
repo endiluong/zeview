@@ -19,7 +19,7 @@ The three storage choices, picked per project during `/zeview:setup`:
 - **local**: `<repo>/.zeview/`, hidden through `.git/info/exclude`, so it never shows up in `git status` and is never committed. Setup adds the exclude line.
 - **home**: `~/.zeview/projects/<owner>__<repo>/`. Nothing at all is added to the repo. Use for work repos where the team hasn't adopted Zeview.
 
-The principle docs (`PRODUCT.md`, `DESIGN.md`, `SECURITY.md`) go in `<repo>/docs/` with `committed` storage and in `<zeview_dir>/docs/` with `local` or `home`. `scripts/zeview-docs.sh` finds them, checking the repo's `docs/` first.
+The principle docs (`PRODUCT.md`, `DESIGN.md`, `SECURITY.md`) go in `<repo>/docs/` with `committed` storage and in `<zeview_dir>/docs/` with `local` or `home`. `scripts/zeview-docs.sh` finds them. With `local` or `home`, a doc in `<zeview_dir>/docs/` wins over the repo's `docs/`, and its text is never quoted on a PR.
 
 Run records, screenshots, state and stats never go in the repo, whatever the storage choice. Set `ZEVIEW_HOME` to move `~/.zeview`.
 
