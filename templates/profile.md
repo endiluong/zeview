@@ -1,6 +1,6 @@
 ---
 schema: 1
-zeview_version: 0.1.4
+zeview_version: 0.1.5
 storage: committed | local | home
 updated: YYYY-MM-DD
 ---

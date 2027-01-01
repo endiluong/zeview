@@ -24,6 +24,7 @@ From the review folder (`$ARGUMENTS`, or the one `/zeview:review` just made):
 - The writer's `run.json` for the same head SHA, if one exists: its `fix_attempts` and `problems_caught` are the problems verify caught before review.
 - Usage for the review (from `/zeview:review`) and for the writer's verify run (from its `run.json`). Either may be `not measured`.
 - Principle docs: `<review folder>/principles.txt` says which docs were checked, which are private (`_from=private`), and holds a `warning:` line for each one missing, or the error if the lookup failed. Copy the warnings into the pack. They don't change the outcome and aren't counted in `review_findings`. With no such file (a review from an older Zeview), leave the Principles line out.
+- After a re-check (`<review folder>/recheck/` exists and its verdict was used): `recheck/previous-data.json` and `recheck/previous-pack.md`, the last review's findings and pack.
 - Quarantined checks: `"${CLAUDE_PLUGIN_ROOT}/scripts/zeview-checks.py" --state <state_dir> list --quarantined`.
 
 ## 2. Audit before you write
@@ -62,13 +63,17 @@ If an upload fails, fall back to the local listing for that file and say so. Upl
 
 Use `references/pack-template.md`. Keep it scannable: the outcome first, then what was proven, then what needs the user's attention. Write plainly; no filler.
 
+After a re-check, the new pack still replaces the old one, so carry over what the user still needs: the template's "Since the last review" table, and the full text of every finding that is still open. Fixed and withdrawn findings keep only their table row. Say which commit had the last full review. List only what this run proved under "What was proven"; don't present earlier results as new.
+
 The pack ends with a data block that `/zeview:stats` (v2) reads. Fill it exactly; use `null` for anything not measured:
 
 ```html
 <!-- zeview:data
-{"schema":1,"head":"<sha>","verify_outcome":"pass","writer_fix_attempts":1,"fix_budget":3,
+{"schema":1,"head":"<sha>","base":"main","full_review_head":"<sha>","rechecks":0,"verify_outcome":"pass","writer_fix_attempts":1,"fix_budget":3,
  "problems_caught":[{"what":"...","found_by":"feature:create-note","stage":"writer-verify"}],
  "review_findings":{"critical":0,"warning":1,"nit":0},
+ "findings":[{"n":1,"severity":"warning","title":"...","where":"src/a.ts:12","status":"open"}],
+ "not_passed":[],
  "flaky":["e2e:search.spec.ts"],"quarantined":[],
  "tokens":{"writer_verify":{"new":12345,"cache_read":400000},"review":{"new":67890,"cache_read":2100000}},
  "minutes":{"writer_verify":6.5,"review":11.2},
@@ -81,7 +86,15 @@ The pack ends with a data block that `/zeview:stats` (v2) reads. Fill it exactly
 - `head`: the full 40-character SHA the reviewers checked out, never the PR's newer head.
 - `review_findings.critical`: a number, never `null`. With several reviewers, count each distinct critical once, whatever bucket the lead put it in, except Dismissed.
 
-`problems_caught` counts both problems the writer's verify loop fixed (`stage: writer-verify`) and failures the fresh reviewer's verify found (`stage: review-verify`). These are how the v1 gate's "verify caught a real bug" is counted.
+`scripts/zeview-recheck.py` decides from these fields whether the next review can be a short re-check. If they are missing or don't add up, the next review is a full one:
+
+- `base`: the PR's base branch name, without `origin/`.
+- `full_review_head`: the full SHA of the last full review. In a full review that is `head`; in a re-check, copy it from `previous-data.json`.
+- `rechecks`: `0` in a full review; in a re-check, the `rechecks` number the script printed.
+- `findings`: every finding, numbered as in the verdict, with status `open`, `fixed` or `withdrawn`. In a full review all are `open`; leave out what a lead dismissed. In a re-check, take the earlier list with its new statuses and add the new findings. `review_findings` counts only the `open` ones, by severity. Never set a status the reviewer didn't give. For a private principle doc, the title names only the file and heading.
+- `not_passed`: ids of the checks and features that failed or couldn't be reached in this run.
+
+`problems_caught` counts both problems the writer's verify loop fixed (`stage: writer-verify`) and failures the fresh reviewer's verify found (`stage: review-verify`). These are how the v1 gate's "verify caught a real bug" is counted. In a re-check, keep the earlier entries and add the new ones.
 
 ## 6. Put it on the PR
 
