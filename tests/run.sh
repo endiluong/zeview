@@ -218,6 +218,12 @@ set -e
 printf 'png3' >"$tmp/Screen Shot #1.png"
 out="$("$scripts/zeview-upload.sh" --dest pr-7/r3 --repo acme/up --allow-public "$tmp/Screen Shot #1.png")"
 check "upload: url is encoded" "$(printf '%s' "$out" | cut -f2 | sed 's#.*/r3/##')" "Screen%20Shot%20%231.png"
+cp "$tmp/shot.png" "$tmp/assistant-viewer-download.png"
+out="$("$scripts/zeview-upload.sh" --dest pr-7/review-20261231-023533-dd74114/boards --repo acme/up --allow-public "$tmp/assistant-viewer-download.png" "$tmp/shot.png" | cut -f2)"
+short="$(printf '%s\n' "$out" | sed -n 1p)"
+check "upload: a long URL gets a short name" "$(printf '%s' "$short" | sed -E 's#raw/[0-9a-f]{40}/pr-7/[0-9a-f]{16}\.png$#OK#')" "https://github.com/acme/up/OK"
+check "upload: the short name holds the file" "$(git --git-dir="$tmp/remote.git" show "zeview-evidence:pr-7/${short##*/}")" "png1"
+check "upload: a URL within the limit keeps its name" "$(printf '%s\n' "$out" | sed -n 2p | sed 's#.*/##')" "shot.png"
 mkdir -p "$tmp/before" "$tmp/after"; printf b >"$tmp/before/list.png"; printf a >"$tmp/after/list.png"
 set +e
 "$scripts/zeview-upload.sh" --dest pr-7/r4 --repo acme/up --allow-public "$tmp/before/list.png" "$tmp/after/list.png" 2>/dev/null
@@ -315,6 +321,29 @@ set +e
 PATH="$tmp/bin:$PATH" python3 "$scripts/zeview-gate.py" 8 --repo acme/app >/dev/null 2>&1
 check "gate: unreadable PR is an error" "$?" "2"
 set -e
+
+# --status posts the result; the fake gh logs its arguments, and refuses when told to.
+cat >"$tmp/bin/gh" <<'SH'
+#!/bin/sh
+[ "$*" = "api repos/acme/app/pulls/7" ] && { cat "$GH_PR"; exit 0; }
+echo "$*" >>"$GH_LOG"
+[ -z "${GH_REFUSE:-}" ] || { echo "Resource not accessible by integration" >&2; exit 1; }
+SH
+export GH_PR="$tmp/pr.json" GH_LOG="$tmp/gh.log"
+# status CRITICALS [GH_REFUSE]: prints the exit code, then the output; gh's arguments go to $GH_LOG.
+status() {
+	local rc=0 out
+	: >"$GH_LOG"
+	python3 -c 'import json,sys; print(json.dumps({"head":{"sha":sys.argv[1]},"body":sys.argv[2]}))' "$sha" "$(pack $sha "$1")" >"$GH_PR"
+	out="$(PATH="$tmp/bin:$PATH" GH_REFUSE="${2:-}" GITHUB_ACTIONS= GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=acme/app GITHUB_RUN_ID=5 \
+		python3 "$scripts/zeview-gate.py" 7 --status)" || rc=$?
+	printf '%s %s' "$rc" "$out"
+}
+check "gate: --status posts a failure" "$(status 1 | cut -c1) $(cat "$GH_LOG")" "1 api -X POST repos/acme/app/statuses/$sha --silent -f state=failure -f context=Zeview review -f description=the review of aaaaaaa found 1 critical finding -f target_url=https://github.com/acme/app/actions/runs/5"
+check "gate: --status posts a success" "$(status 0 | cut -c1) $(grep -c state=success "$GH_LOG")" "0 1"
+out="$(status 0 1)"
+check "gate: a refused status keeps the exit code" "$(has "$out" "0 clean")" "yes"
+check "gate: a refused status warns" "$(has "$out" "needs \`statuses: write\`): Resource not accessible")" "yes"
 
 # --- zeview-recheck.py ------------------------------------------------------
 

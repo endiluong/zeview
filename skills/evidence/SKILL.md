@@ -53,8 +53,8 @@ GitHub's API can't attach images to a PR, so the profile says where media goes:
   "${CLAUDE_PLUGIN_ROOT}/scripts/zeview-upload.sh" --dest "pr-<n>/<review id>/<feature id>" <files...>
   ```
 
-  Upload one folder per feature so names don't collide. The URLs are pinned to the evidence commit and visible only to people who can see the repo. On a public repo the script refuses unless you add `--allow-public`, which you add only when the profile says `Public media OK: yes`. Pushing that branch is the one write this skill makes outside the PR body, and the user chose it in setup.
-- `command`: run the profile's upload command for each file (it takes `{file}` and prints a URL), and embed the returned URLs.
+  Upload one folder per feature so names don't collide. Embed each URL exactly as printed: long paths come back as short names, because Claude Code's cloud sessions turn image links with long URLs (150 characters or more) into plain text when they edit a PR body. Say what the picture shows in its alt text or caption. The URLs are pinned to the evidence commit and visible only to people who can see the repo. On a public repo the script refuses unless you add `--allow-public`, which you add only when the profile says `Public media OK: yes`. Pushing that branch is the one write this skill makes outside the PR body, and the user chose it in setup.
+- `command`: run the profile's upload command for each file (it takes `{file}` and prints a URL), and embed the returned URLs. Warn the user when one is 150 characters or longer: the image may break when a cloud session edits the PR.
 - `local`: keep files under the review folder. The pack lists each file's path relative to `~/.zeview/runs/` so the user can open it on this machine, and says the media is local.
 
 If an upload fails, fall back to the local listing for that file and say so. Upload only after the privacy check in step 3.
@@ -103,7 +103,7 @@ Save the pack to `<review folder>/pack.md`. Then write it into the PR body betwe
 1. `gh api repos/{owner}/{repo}/pulls/<n> --jq .body > <review folder>/body.md`
 2. Replace or append the marked section in that file.
 3. `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<review folder>/body.md`
-4. Read the body back and confirm the pack is there.
+4. Read the body back and confirm the pack is there and its images survived: `diff` it with the file you sent. An image link that came back with backticks or `&lt;` is broken; list that picture by its plain path instead and post again.
 
 With no PR yet (a branch review), stop after saving `pack.md` and tell the user where it is.
 

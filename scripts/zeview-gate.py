@@ -11,6 +11,11 @@ Usage:
       Reads the PR from a saved `gh api repos/O/R/pulls/N` response ("-" for
       stdin) instead of calling GitHub.
 
+With --status it also posts the result as a commit status named "Zeview
+review" on the PR's latest commit. A run started by hand doesn't show on the PR
+by itself, so this is what makes its result visible there. It needs `gh` and
+`statuses: write`; if posting fails it prints a warning and keeps the exit code.
+
 Exit codes:
   0  the evidence pack is for the latest commit and lists no criticals
   1  no pack, a pack for an older commit, an unreadable pack, or criticals
@@ -93,14 +98,32 @@ def say(level, message):
         print(f"{level}: {message}")
 
 
+def post_status(repo, sha, state, description):
+    cmd = ["gh", "api", "-X", "POST", f"repos/{repo}/statuses/{sha}", "--silent",
+           "-f", f"state={state}", "-f", "context=Zeview review",
+           "-f", f"description={description[:140]}"]
+    env = os.environ
+    if env.get("GITHUB_SERVER_URL") and env.get("GITHUB_RUN_ID"):
+        run_repo = env.get("GITHUB_REPOSITORY") or repo
+        cmd += ["-f", f"target_url={env['GITHUB_SERVER_URL']}/{run_repo}/actions/runs/{env['GITHUB_RUN_ID']}"]
+    try:
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    except (OSError, subprocess.CalledProcessError) as e:
+        detail = (getattr(e, "stderr", None) or b"").decode(errors="replace").strip() or str(e)
+        say("warning", f"could not post the result on the PR (the job needs `statuses: write`): {detail[:200]}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("pr", nargs="?", type=int, help="pull request number")
     p.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"), help="owner/repo")
     p.add_argument("--pr-json", help="read the PR from this file instead of GitHub")
+    p.add_argument("--status", action="store_true", help="also post the result as a commit status")
     args = p.parse_args()
     if not args.pr_json and not (args.pr and args.repo):
         p.error("give a PR number and --repo (or set GITHUB_REPOSITORY), or --pr-json")
+    if args.status and not args.repo:
+        p.error("--status needs --repo (or GITHUB_REPOSITORY)")
 
     try:
         pr = read_pr(args)
@@ -113,10 +136,14 @@ def main():
         head, outcome = judge(pr)
     except NotClean as e:
         say("error", f"{e}. Fix what it names, then run /zeview:review again.")
+        if args.status:
+            post_status(args.repo, pr["head"]["sha"], "failure", str(e))
         return 1
     if outcome != "pass":
         say("warning", f"the review has no criticals, but its verify outcome is {outcome!r}. Read the evidence pack before merging.")
     print(f"clean: the review of {head[:7]} has no criticals")
+    if args.status:
+        post_status(args.repo, head, "success", f"the review of {head[:7]} has no criticals")
     return 0
 
 

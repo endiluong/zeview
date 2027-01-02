@@ -6,10 +6,14 @@
 #   zeview-upload.sh --dest <folder> [--allow-public] [--repo owner/name]
 #                    [--remote origin] [--branch zeview-evidence] FILE...
 #
-# Files land at <branch>:<dest>/<basename>. The branch never touches your
+# Files land at <branch>:<dest>/<basename>, or a short name (see below). The branch never touches your
 # working tree, index or current branch: the commit is built with git
 # plumbing and pushed straight to the remote. URLs are pinned to the commit:
 #   https://github.com/<owner>/<name>/raw/<sha>/<dest>/<file>
+# A URL over 140 characters gets a short name instead, built from the file's
+# content: <first folder of dest>/<16 hex digits>.<extension>. Claude Code's
+# cloud sessions turn image links with a URL of 150 or more characters into
+# plain text whenever they edit a PR body, which broke earlier packs.
 # GitHub shows them only to people who can see the repo, so on a private
 # repo the images stay private.
 #
@@ -82,6 +86,29 @@ urlpath() {
 	python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$1"
 }
 
+max_url=140
+# The commit SHA isn't known yet, but it is always 40 characters in a URL.
+url_for() { printf 'https://github.com/%s/raw/%s/%s' "$repo" "$1" "$(urlpath "$2")"; }
+forty=0000000000000000000000000000000000000000
+paths=()
+blobs=()
+for f in "${files[@]}"; do
+	blob="$(git hash-object -w -- "$f")"
+	name="$(basename "$f")"
+	path="$dest/$name"
+	url="$(url_for "$forty" "$path")"
+	if [ "${#url}" -gt "$max_url" ]; then
+		ext="$(printf '%s' "$name" | sed -nE 's/.*(\.[A-Za-z0-9]{1,8})$/\1/p')"
+		path="${dest%%/*}/${blob:0:16}$ext"
+		url="$(url_for "$forty" "$path")"
+		if [ "${#url}" -gt "$max_url" ]; then
+			printf 'zeview-upload: the URL of %s is still %s characters long; use a shorter first folder in --dest\n' "$f" "${#url}" >&2
+		fi
+	fi
+	blobs+=("$blob")
+	paths+=("$path")
+done
+
 # Build the new commit on top of the remote branch, if it exists.
 parent=""
 if git fetch -q "$remote" "refs/heads/$branch" 2>/dev/null; then
@@ -97,9 +124,8 @@ if [ -n "$parent" ]; then
 else
 	git read-tree --empty
 fi
-for f in "${files[@]}"; do
-	blob="$(git hash-object -w -- "$f")"
-	git update-index --add --cacheinfo "100644,$blob,$dest/$(basename "$f")"
+for i in "${!files[@]}"; do
+	git update-index --add --cacheinfo "100644,${blobs[$i]},${paths[$i]}"
 done
 tree="$(git write-tree)"
 unset GIT_INDEX_FILE
@@ -112,6 +138,6 @@ else
 fi
 git push -q "$remote" "$commit:refs/heads/$branch"
 
-for f in "${files[@]}"; do
-	printf '%s\thttps://github.com/%s/raw/%s/%s\n' "$f" "$repo" "$commit" "$(urlpath "$dest/$(basename "$f")")"
+for i in "${!files[@]}"; do
+	printf '%s\t%s\n' "${files[$i]}" "$(url_for "$commit" "${paths[$i]}")"
 done

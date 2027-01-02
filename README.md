@@ -55,14 +55,15 @@ If a workflow runs `/zeview:review`, a green job only means the review ran. Add 
 
 ```yaml
 - name: Require a clean review
+  if: ${{ !cancelled() }}
   env:
     GH_TOKEN: ${{ github.token }}
-  run: python3 <path to the zeview checkout>/scripts/zeview-gate.py <PR number>
+  run: python3 <path to the zeview checkout>/scripts/zeview-gate.py <PR number> --status
 ```
 
-The job needs `pull-requests: read`. The gate fails when no evidence pack is posted, when the pack is for an older commit, when it can't be read, and when it lists a critical. A verify outcome other than `pass` with no criticals shows a warning and stays green.
+The job needs `pull-requests: read` and, for `--status`, `statuses: write`. `--status` also posts the result on the PR's latest commit as "Zeview review". Without it, a run started by hand (`workflow_dispatch`) turns red only in the Actions tab and the PR shows nothing. The gate fails when no evidence pack is posted, when the pack is for an older commit, when it can't be read, and when it lists a critical. A verify outcome other than `pass` with no criticals shows a warning and stays green.
 
-Two GitHub behaviours to know: a job skipped by an `if:` counts as passed even when it's a required check, and a run started by hand (`workflow_dispatch`) doesn't show on the PR.
+One GitHub behaviour to know: a job skipped by an `if:` counts as passed even when it's a required check.
 
 ## What Zeview stores, and where
 
