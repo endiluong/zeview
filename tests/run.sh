@@ -218,6 +218,12 @@ set -e
 printf 'png3' >"$tmp/Screen Shot #1.png"
 out="$("$scripts/zeview-upload.sh" --dest pr-7/r3 --repo acme/up --allow-public "$tmp/Screen Shot #1.png")"
 check "upload: url is encoded" "$(printf '%s' "$out" | cut -f2 | sed 's#.*/r3/##')" "Screen%20Shot%20%231.png"
+cp "$tmp/shot.png" "$tmp/assistant-viewer-download.png"
+out="$("$scripts/zeview-upload.sh" --dest pr-7/review-20261231-023533-dd74114/boards --repo acme/up --allow-public "$tmp/assistant-viewer-download.png" "$tmp/shot.png" | cut -f2)"
+short="$(printf '%s\n' "$out" | sed -n 1p)"
+check "upload: a long URL gets a short name" "$(printf '%s' "$short" | sed -E 's#raw/[0-9a-f]{40}/pr-7/[0-9a-f]{16}\.png$#OK#')" "https://github.com/acme/up/OK"
+check "upload: the short name holds the file" "$(git --git-dir="$tmp/remote.git" show "zeview-evidence:pr-7/${short##*/}")" "png1"
+check "upload: a URL within the limit keeps its name" "$(printf '%s\n' "$out" | sed -n 2p | sed 's#.*/##')" "shot.png"
 mkdir -p "$tmp/before" "$tmp/after"; printf b >"$tmp/before/list.png"; printf a >"$tmp/after/list.png"
 set +e
 "$scripts/zeview-upload.sh" --dest pr-7/r4 --repo acme/up --allow-public "$tmp/before/list.png" "$tmp/after/list.png" 2>/dev/null
@@ -315,6 +321,110 @@ set +e
 PATH="$tmp/bin:$PATH" python3 "$scripts/zeview-gate.py" 8 --repo acme/app >/dev/null 2>&1
 check "gate: unreadable PR is an error" "$?" "2"
 set -e
+
+# --status posts the result; the fake gh logs its arguments, and refuses when told to.
+cat >"$tmp/bin/gh" <<'SH'
+#!/bin/sh
+[ "$*" = "api repos/acme/app/pulls/7" ] && { cat "$GH_PR"; exit 0; }
+echo "$*" >>"$GH_LOG"
+[ -z "${GH_REFUSE:-}" ] || { echo "Resource not accessible by integration" >&2; exit 1; }
+SH
+export GH_PR="$tmp/pr.json" GH_LOG="$tmp/gh.log"
+# status CRITICALS [GH_REFUSE]: prints the exit code, then the output; gh's arguments go to $GH_LOG.
+status() {
+	local rc=0 out
+	: >"$GH_LOG"
+	python3 -c 'import json,sys; print(json.dumps({"head":{"sha":sys.argv[1]},"body":sys.argv[2]}))' "$sha" "$(pack $sha "$1")" >"$GH_PR"
+	out="$(PATH="$tmp/bin:$PATH" GH_REFUSE="${2:-}" GITHUB_ACTIONS= GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=acme/app GITHUB_RUN_ID=5 \
+		python3 "$scripts/zeview-gate.py" 7 --status)" || rc=$?
+	printf '%s %s' "$rc" "$out"
+}
+check "gate: --status posts a failure" "$(status 1 | cut -c1) $(cat "$GH_LOG")" "1 api -X POST repos/acme/app/statuses/$sha --silent -f state=failure -f context=Zeview review -f description=the review of aaaaaaa found 1 critical finding -f target_url=https://github.com/acme/app/actions/runs/5"
+check "gate: --status posts a success" "$(status 0 | cut -c1) $(grep -c state=success "$GH_LOG")" "0 1"
+out="$(status 0 1)"
+check "gate: a refused status keeps the exit code" "$(has "$out" "0 clean")" "yes"
+check "gate: a refused status warns" "$(has "$out" "needs \`statuses: write\`): Resource not accessible")" "yes"
+
+# --- zeview-recheck.py ------------------------------------------------------
+
+new_repo "$tmp/rc"
+cd "$tmp/rc"
+seq 1 100 >app.txt
+git add . && git commit -qm base
+git update-ref refs/remotes/origin/main HEAD
+git checkout -qb feature
+seq 1 200 >feature.txt
+git add . && git commit -qm feature
+r1="$(git rev-parse HEAD)"
+echo fix >>feature.txt && git commit -qam fix
+r2="$(git rev-parse HEAD)"
+# rpack HEAD FULL [EDIT: python that changes the data dict d]
+rpack() {
+	python3 - "$1" "$2" "${3:-}" <<'PY'
+import json, sys
+d = {"schema": 1, "head": sys.argv[1], "base": "main", "full_review_head": sys.argv[2], "rechecks": 0,
+     "verify_outcome": "fail", "review_findings": {"critical": 1, "warning": 0, "nit": 0},
+     "findings": [{"n": 1, "severity": "critical", "title": "Save fails", "where": "feature.txt:1", "status": "open"},
+                  {"n": 2, "severity": "nit", "title": "Name", "where": "feature.txt:2", "status": "fixed"}],
+     "not_passed": ["e2e:save"]}
+exec(sys.argv[3])
+print("Intro\n<!-- zeview:evidence:start -->\nFinding text\n<!-- zeview:data\n" + json.dumps(d) + "\n-->\n<!-- zeview:evidence:end -->\nOutro")
+PY
+}
+# recheck BODY HEAD [ARGS...]: judge the next review of a PR.
+recheck() {
+	local body="$1" head="$2"
+	shift 2
+	rm -rf "$tmp/rcout"
+	python3 -c 'import json,sys; print(json.dumps({"head":{"sha":"x"},"body":sys.argv[1] or None}))' "$body" |
+		"$scripts/zeview-recheck.py" --pr-json - --head "$head" --base main --out "$tmp/rcout" "$@"
+}
+reason() { val "$(recheck "$@")" reason; }
+
+out="$(recheck "$(rpack $r1 $r1)" $r2)"
+check "recheck: small fix gets a re-check" "$(val "$out" mode) $(val "$out" previous_head) $(val "$out" rechecks) $(val "$out" changed_lines)" "recheck $r1 1 1"
+check "recheck: writes the changes since" "$(grep -c '^+fix$' "$tmp/rcout/since.patch")" "1"
+check "recheck: writes the last pack only" "$(sed -n '1p;2p;$p' "$tmp/rcout/previous-pack.md" | tr '\n' ' ')" "<!-- zeview:evidence:start --> Finding text <!-- zeview:evidence:end --> "
+check "recheck: writes the findings" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["findings"][0]["title"])' "$tmp/rcout/previous-data.json")" "Save fails"
+check "recheck: no pack" "$(has "$(reason "" $r2)" "no evidence pack")" "yes"
+check "recheck: older pack without findings" "$(reason "$(pack $r1 0)" $r2)" "the last pack has no findings list"
+check "recheck: findings don't match the counts" "$(reason "$(rpack $r1 $r1 'd["review_findings"]["critical"] = 0')" $r2)" "the last pack's findings list doesn't match its counts"
+check "recheck: blocked verify" "$(reason "$(rpack $r1 $r1 'd["verify_outcome"] = "blocked"')" $r2)" "the last review could not run verify to the end"
+check "recheck: other base branch" "$(reason "$(rpack $r1 $r1 'd["base"] = "dev"')" $r2)" "the PR's base branch changed since the last review"
+check "recheck: no new commits" "$(reason "$(rpack $r2 $r1)" $r2)" "no new commits since the last review"
+check "recheck: a SHA that is really an option" "$(reason "$(rpack --output=x $r1)" $r2)" "the last pack does not say which commits it reviewed"
+git checkout -q -b rewritten $r1~1
+seq 1 200 >feature.txt && git add . && git commit -qm "feature again"
+check "recheck: rewritten history" "$(reason "$(rpack $r1 $r1)" "$(git rev-parse HEAD)")" "the branch's history was rewritten since the last review"
+git checkout -q feature
+seq 1 60 >>feature.txt && git commit -qam "more"
+r3="$(git rev-parse HEAD)"
+check "recheck: second re-check counts up" "$(val "$(recheck "$(rpack $r2 $r1 'd["rechecks"] = 1')" $r3)" rechecks)" "2"
+check "recheck: size counts from the full review" "$(reason "$(rpack $r2 $r1)" $r3 --max-lines 60)" "61 lines changed since the last full review (limit 60)"
+seq 1 300 >>feature.txt && git commit -qam "a lot more"
+check "recheck: over half of the PR" "$(has "$(reason "$(rpack $r1 $r1)" "$(git rev-parse HEAD)")" "over half of the PR's 561")" "yes"
+git checkout -q -b merged $r2
+git checkout -q -b side $r1~1 && echo side >side.txt && git add . && git commit -qm side
+git checkout -q merged && git merge -q --no-edit side
+check "recheck: merged branch" "$(reason "$(rpack $r1 $r1)" "$(git rev-parse HEAD)")" "another branch was merged in since the last full review"
+set +e
+echo '[]' | "$scripts/zeview-recheck.py" --pr-json - --head $r2 --base main --out "$tmp/rcout" 2>/dev/null
+check "recheck: unreadable PR is an error" "$?" "2"
+set -e
+
+# --- zeview-safe-names.py ---------------------------------------------------
+
+ev="$tmp/evidence"
+mkdir -p "$ev/r1/feature:a"
+echo 1 >"$ev/r1/test:pack.log"
+echo 2 >"$ev/r1/test-pack.log"
+echo 3 >"$ev/r1/feature:a/list?.png"
+echo '{"features":[{"id":"feature:a","evidence":["feature:a/list?.png"]}],"checks":[{"id":"test:pack.log","evidence":["test:pack.log"]}]}' >"$ev/r1/run.json"
+out="$("$scripts/zeview-safe-names.py" "$ev")"
+check "safe-names: renames without overwriting" "$(cat "$ev/r1/test-pack.log" "$ev/r1/test-pack-2.log" "$ev/r1/feature-a/list-.png" | tr '\n' ' ')" "2 1 3 "
+check "safe-names: prints the renames" "$(printf '%s\n' "$out" | tail -1)" "$(printf 'r1/test:pack.log\tr1/test-pack-2.log')"
+check "safe-names: updates evidence paths, keeps ids" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); f=d["features"][0]; c=d["checks"][0]; print(f["id"], *f["evidence"], c["id"], *c["evidence"])' "$ev/r1/run.json")" "feature:a feature-a/list-.png test:pack.log test-pack-2.log"
+check "safe-names: a second run changes nothing" "$("$scripts/zeview-safe-names.py" "$ev")" ""
 
 # --- locate: work_dir -------------------------------------------------------
 

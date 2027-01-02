@@ -22,12 +22,18 @@ Zeview's scripts need `bash`, `git` and `python3`, and `gh` for PR work. On Wind
 | --- | --- |
 | `/zeview:setup` | Once per project. Reads the repo, asks only what the code can't show, drafts your product, design and security docs, has two or more separate agents propose a workflow for you to pick from, sets up the local environment and generates the verify file. Re-run a single phase with `/zeview:setup <phase>`. |
 | `/zeview:verify` | After a change. Runs the fast checks, the e2e scripts linked to the features the change touches, and drives those features in the real app. Fixes and retries up to 3 times, then stops and hands you what it tried. `--no-fix` only checks. |
-| `/zeview:review <PR>` | After opening a PR. A fresh agent that sees only the diff, the issue and the evidence re-runs verify in a clean worktree and reviews the change. The evidence pack from its run goes into the PR body. |
+| `/zeview:review <PR>` | After opening a PR. A fresh agent that sees only the diff, the issue and the evidence re-runs verify in a clean worktree and reviews the change. The evidence pack from its run goes into the PR body. Run it again after fixes for a short re-check; `--full` forces a full review. |
 | `/zeview:evidence` | Rebuilds or re-posts an evidence pack. Normally run by review. |
 | `/zeview:create-verify` | Generates the verify file and feature map. Normally run by setup. |
 | `/zeview:maintain-verify` | Periodic audit that keeps the feature map true as the app changes. |
 
 The daily loop: make a change → `/zeview:verify` → open the PR → `/zeview:review <PR>` → read the evidence pack → merge.
+
+### Re-check after fixes
+
+When the PR already has an evidence pack, `/zeview:review` tests the earlier findings again and reviews only the commits since. It updates the pack: each earlier finding shows as fixed, open or withdrawn, and an open critical still keeps the CI gate red.
+
+It does a full review instead when more than 400 lines changed since the last full review, when the changes are over half of the PR (and more than 150 lines), or when another branch was merged in, the history was rewritten, the base branch changed, there are no new commits, or the last verify run was blocked. The reviewer can also ask for one. A pack written before 0.1.5 gets one more full review first.
 
 ## Tell the reviewer how your product should work
 
@@ -49,14 +55,15 @@ If a workflow runs `/zeview:review`, a green job only means the review ran. Add 
 
 ```yaml
 - name: Require a clean review
+  if: ${{ !cancelled() }}
   env:
     GH_TOKEN: ${{ github.token }}
-  run: python3 <path to the zeview checkout>/scripts/zeview-gate.py <PR number>
+  run: python3 <path to the zeview checkout>/scripts/zeview-gate.py <PR number> --status
 ```
 
-The job needs `pull-requests: read`. The gate fails when no evidence pack is posted, when the pack is for an older commit, when it can't be read, and when it lists a critical. A verify outcome other than `pass` with no criticals shows a warning and stays green.
+The job needs `pull-requests: read` and, for `--status`, `statuses: write`. `--status` also posts the result on the PR's latest commit as "Zeview review". Without it, a run started by hand (`workflow_dispatch`) turns red only in the Actions tab and the PR shows nothing. The gate fails when no evidence pack is posted, when the pack is for an older commit, when it can't be read, and when it lists a critical. A verify outcome other than `pass` with no criticals shows a warning and stays green.
 
-Two GitHub behaviours to know: a job skipped by an `if:` counts as passed even when it's a required check, and a run started by hand (`workflow_dispatch`) doesn't show on the PR.
+One GitHub behaviour to know: a job skipped by an `if:` counts as passed even when it's a required check.
 
 ## What Zeview stores, and where
 

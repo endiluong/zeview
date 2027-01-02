@@ -3,6 +3,15 @@
 
 **Verify (fresh run): <pass | fail | blocked>** at `<short sha>` · review: <N critical, N warning, N nit | Act on: N> · writer fix attempts: <n>/<budget>
 
+<After a re-check only:>
+**Re-check <n>** of the fixes and the commits since `<previous short sha>`. Last full review: `<short sha>`.
+
+### Since the last review
+
+| # | finding | now | how it was checked |
+| --- | --- | --- | --- |
+| <1> | <[critical] Save fails after the card is deleted> | <fixed, open or withdrawn> | <repeated the steps in the app; screenshot or path> |
+
 ### What was proven
 
 | feature | result | proof |
@@ -33,7 +42,7 @@ Principles: <checked against PRODUCT, DESIGN> <· ⚠️ each `warning:` line fr
 
 <details><summary>Review findings</summary>
 
-<the verdict, verbatim>
+<the verdict, verbatim. After a re-check: the text of each finding still open, then the new ones>
 
 </details>
 
